@@ -1,5 +1,14 @@
 import type { ApplicationStatus, PlatformCode, ReleaseStatus } from "@prisma/client";
 
+export const APPLICATION_ASSET_UPLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
+export const APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES = 1024 * 1024 * 1024;
+export const APPLICATION_ASSET_CONTENT_TYPES = [
+  "image/avif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
 export type PublicApplicationCard = {
   id: string;
   slug: string;

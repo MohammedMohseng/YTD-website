@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createApplicationSchema,
+  createApplicationUpload,
   createReleaseSchema,
   publicAssetUrl,
   publicReleaseUrl,
@@ -17,6 +18,10 @@ const release = {
 afterEach(() => {
   delete process.env.PUBLIC_ASSET_BASE_URL;
   delete process.env.PUBLIC_RELEASE_BASE_URL;
+  delete process.env.R2_ACCOUNT_ID;
+  delete process.env.R2_ACCESS_KEY_ID;
+  delete process.env.R2_SECRET_ACCESS_KEY;
+  delete process.env.R2_BUCKET_NAME;
 });
 
 describe("application catalog validation", () => {
@@ -59,5 +64,46 @@ describe("application catalog validation", () => {
       "https://cdn.example.test/releases/studio/release.zip",
     );
     expect(publicReleaseUrl("../private.zip")).toBeNull();
+  });
+
+  it("creates a short-lived R2 upload URL and rejects unsupported or oversized files", async () => {
+    process.env.R2_ACCOUNT_ID = "00000000000000000000000000000000";
+    process.env.R2_ACCESS_KEY_ID = "test-access-key";
+    process.env.R2_SECRET_ACCESS_KEY = "test-secret-key";
+    process.env.R2_BUCKET_NAME = "digitalhub-test";
+
+    const upload = await createApplicationUpload(
+      "00000000-0000-4000-8000-000000000001",
+      {
+        area: "assets",
+        fileName: "icon.png",
+        contentType: "image/png",
+        fileSizeBytes: 1200,
+      },
+    );
+
+    expect(upload.storageKey).toMatch(
+      /^apps\/00000000-0000-4000-8000-000000000001\/[0-9a-f-]+\.png$/,
+    );
+    expect(upload.uploadUrl).toContain("X-Amz-Expires=900");
+    expect(upload.uploadUrl).toContain("X-Amz-Signature=");
+    expect(upload.headers).toEqual({ "Content-Type": "image/png" });
+
+    await expect(
+      createApplicationUpload("00000000-0000-4000-8000-000000000001", {
+        area: "assets",
+        fileName: "script.svg",
+        contentType: "image/svg+xml",
+        fileSizeBytes: 100,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      createApplicationUpload("00000000-0000-4000-8000-000000000001", {
+        area: "assets",
+        fileName: "large.png",
+        contentType: "image/png",
+        fileSizeBytes: 10 * 1024 * 1024 + 1,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

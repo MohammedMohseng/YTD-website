@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   ApplicationStatus,
   PlatformCode,
@@ -7,24 +7,21 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/src/lib/prisma";
+import {
+  applicationStorage,
+  isR2Configured,
+  storageKeySchema,
+} from "@/src/lib/storage";
 import type {
   AdminApplication,
   PublicApplication,
   PublicApplicationCard,
 } from "@/src/shared/applications";
-
-const storageKeySchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(512)
-  .regex(/^[A-Za-z0-9._/-]+$/)
-  .refine(
-    (value) =>
-      !value.startsWith("/") &&
-      !value.split("/").some((part) => part === "." || part === ".."),
-    "Use a relative storage key without dot segments.",
-  );
+import {
+  APPLICATION_ASSET_CONTENT_TYPES,
+  APPLICATION_ASSET_UPLOAD_LIMIT_BYTES,
+  APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES,
+} from "@/src/shared/applications";
 
 const applicationFields = {
   name: z.string().trim().min(2).max(160),
@@ -93,6 +90,13 @@ export const updateReleaseSchema = z
     message: "Provide at least one field to update.",
   });
 
+export const createApplicationUploadSchema = z.object({
+  area: z.enum(["assets", "releases"]),
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.string().trim().min(1).max(120),
+  fileSizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
+
 export class ApplicationError extends Error {
   readonly status: number;
 
@@ -114,42 +118,25 @@ function slugFromName(name: string): string {
   return slug || `application-${randomBytes(5).toString("hex")}`;
 }
 
-function assetBaseUrl(environmentName: "PUBLIC_ASSET_BASE_URL" | "PUBLIC_RELEASE_BASE_URL"): URL | null {
-  const value = process.env[environmentName];
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== "https:" &&
-      !(process.env.NODE_ENV !== "production" && url.protocol === "http:")
-    ) {
-      return null;
-    }
-    if (url.username || url.password || url.search || url.hash) return null;
-    url.pathname = `${url.pathname.replace(/\/+$/, "")}/`;
-    return url;
-  } catch {
-    return null;
-  }
-}
-
 export function publicAssetUrl(storageKey: string | null): string | null {
-  if (!storageKey || !storageKeySchema.safeParse(storageKey).success) return null;
-  const baseUrl = assetBaseUrl("PUBLIC_ASSET_BASE_URL");
-  if (!baseUrl) return null;
-  return new URL(storageKey.split("/").map(encodeURIComponent).join("/"), baseUrl).toString();
+  return storageKey ? applicationStorage.getPublicUrl("assets", storageKey) : null;
 }
 
 export function publicReleaseUrl(fileKey: string): string | null {
-  if (!storageKeySchema.safeParse(fileKey).success) return null;
-  const baseUrl = assetBaseUrl("PUBLIC_RELEASE_BASE_URL");
-  if (!baseUrl) return null;
-  return new URL(fileKey.split("/").map(encodeURIComponent).join("/"), baseUrl).toString();
+  return applicationStorage.getPublicUrl("releases", fileKey);
 }
 
 function categorySlug(name: string): string {
-  return slugFromName(name).slice(0, 120);
+  const normalized = name.normalize("NFKC").trim().toLowerCase();
+  const base = normalized
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 108)
+    .replace(/-+$/g, "");
+  const suffix = createHash("sha256").update(normalized).digest("hex").slice(0, 8);
+  return `${base || "category"}-${suffix}`;
 }
 
 async function findOrCreateCategory(
@@ -460,6 +447,59 @@ export async function createApplicationScreenshot(applicationId: string, input: 
     data: { applicationId, ...parsed.data },
     select: { id: true, storageKey: true, altText: true, sortOrder: true },
   });
+}
+
+export async function createApplicationUpload(applicationId: string, input: unknown) {
+  const parsed = createApplicationUploadSchema.safeParse(input);
+  if (!parsed.success) throw new ApplicationError(400, "Provide valid upload information.");
+  const { area, fileName, contentType, fileSizeBytes } = parsed.data;
+  const maxFileSizeBytes =
+    area === "assets"
+      ? APPLICATION_ASSET_UPLOAD_LIMIT_BYTES
+      : APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES;
+  if (fileSizeBytes > maxFileSizeBytes) {
+    throw new ApplicationError(
+      400,
+      `The selected file exceeds the ${area === "assets" ? "10 MB image" : "1 GB release"} limit.`,
+    );
+  }
+
+  const normalizedContentType = contentType.toLowerCase();
+  if (
+    area === "assets" &&
+    !APPLICATION_ASSET_CONTENT_TYPES.includes(
+      normalizedContentType as (typeof APPLICATION_ASSET_CONTENT_TYPES)[number],
+    )
+  ) {
+    throw new ApplicationError(400, "Choose a PNG, JPEG, WebP, or AVIF image.");
+  }
+  if (!isR2Configured()) {
+    throw new ApplicationError(503, "Cloudflare R2 uploads are not configured.");
+  }
+
+  const extension =
+    area === "assets"
+      ? {
+          "image/avif": "avif",
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+        }[normalizedContentType]!
+      : (/\.([A-Za-z0-9]{1,10})$/.exec(fileName)?.[1]?.toLowerCase() ?? "bin");
+  const prefix = area === "assets" ? "apps" : "releases";
+  const storageKey = `${prefix}/${applicationId}/${randomUUID()}.${extension}`;
+  const uploadContentType =
+    area === "assets" ? normalizedContentType : "application/octet-stream";
+  const upload = await applicationStorage.createUploadUrl(
+    storageKey,
+    uploadContentType,
+  );
+  return {
+    storageKey,
+    ...upload,
+    expiresInSeconds: 900,
+    maxFileSizeBytes,
+  };
 }
 
 export async function deleteApplicationScreenshot(applicationId: string, screenshotId: string) {

@@ -18,7 +18,7 @@ export async function PATCH(
     await requireAdminUser();
     const { id } = await params;
     if (!validApplicationId(id)) throw new ApplicationError(404, "Application not found.");
-    await updateApplication(id, await readJsonBody(request));
+    await updateApplication(id, await readJsonBody(request, 128 * 1024));
     return Response.json({ success: true });
   } catch (error) {
     return applicationRouteErrorResponse(error);

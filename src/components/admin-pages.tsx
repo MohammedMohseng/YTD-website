@@ -140,7 +140,13 @@ const packages = [
   },
 ];
 
-export function AdminDashboard() {
+export function AdminDashboard({
+  applicationCount,
+  activePlatformCount,
+}: {
+  applicationCount: number;
+  activePlatformCount: number;
+}) {
   return (
     <>
       <PageHeading
@@ -163,8 +169,8 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Apps & software"
-          value="34"
-          detail="Across 3 platforms"
+          value={String(applicationCount)}
+          detail={`Across ${activePlatformCount} active platforms`}
           icon={Layers3}
           tone="purple"
         />
@@ -291,6 +297,7 @@ export function AdminSection({
     applications: AdminApplication[];
     platforms: Array<{ code: PlatformCode; name: string }>;
     downloadsConfigured: boolean;
+    uploadsConfigured: boolean;
   };
 }) {
   switch (section) {

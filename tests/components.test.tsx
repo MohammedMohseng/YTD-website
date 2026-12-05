@@ -9,9 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthPage } from "../src/components/auth-page";
 import { LandingPage } from "../src/components/landing-page";
 import { AppCatalog } from "../src/components/app-catalog";
+import { ApplicationsAdmin } from "../src/components/applications-admin";
 import { LanguageProvider } from "../src/components/language-provider";
 import type { ReactNode } from "react";
-import type { PublicApplicationCard } from "../src/shared/applications";
+import type {
+  AdminApplication,
+  PublicApplicationCard,
+} from "../src/shared/applications";
 
 const { replace, refresh, fetchMock } = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -35,6 +39,21 @@ const featuredApplication: PublicApplicationCard = {
   platforms: ["Windows", "Linux"],
   latestVersion: "1.2.0",
   releasedPlatforms: 2,
+};
+
+const adminApplication: AdminApplication = {
+  id: "00000000-0000-4000-8000-000000000001",
+  slug: "sample-editor",
+  name: "Sample Editor",
+  summary: "A sample application.",
+  description: "A full sample application description.",
+  developer: "Digital Hub",
+  iconKey: null,
+  status: "DRAFT",
+  featured: false,
+  category: null,
+  screenshots: [],
+  releases: [],
 };
 
 vi.mock("next/navigation", () => ({
@@ -94,6 +113,137 @@ describe("LandingPage", () => {
       "/apps/studiocut",
     );
     expect(screen.getByRole("option", { name: "Media production" })).toBeInTheDocument();
+  });
+
+  it("creates an application through the admin catalog API", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true }),
+    });
+    renderWithLanguage(
+      <ApplicationsAdmin
+        applications={[]}
+        platforms={[]}
+        downloadsConfigured={false}
+        uploadsConfigured={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Add application/i }));
+    fireEvent.change(screen.getByLabelText("Application name"), {
+      target: { value: "Sample Editor" },
+    });
+    fireEvent.change(screen.getByLabelText("Developer"), {
+      target: { value: "Digital Hub" },
+    });
+    fireEvent.change(screen.getByLabelText("Short description"), {
+      target: { value: "A sample application." },
+    });
+    fireEvent.change(screen.getByLabelText("Full description"), {
+      target: { value: "A full sample application description." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Create draft/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/apps",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            name: "Sample Editor",
+            slug: undefined,
+            summary: "A sample application.",
+            description: "A full sample application description.",
+            developer: "Digital Hub",
+            category: null,
+            iconKey: null,
+            featured: false,
+          }),
+        }),
+      );
+      expect(refresh).toHaveBeenCalled();
+    });
+  });
+
+  it("uploads a screenshot to R2 and saves its generated storage key", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          upload: {
+            storageKey: "apps/sample/screen.png",
+            uploadUrl: "https://r2.example.test/signed-upload",
+            headers: { "Content-Type": "image/png" },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+
+    renderWithLanguage(
+      <ApplicationsAdmin
+        applications={[adminApplication]}
+        platforms={[]}
+        downloadsConfigured={false}
+        uploadsConfigured
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Screenshots \(0\)/i }));
+    fireEvent.change(screen.getByLabelText("Upload screenshot"), {
+      target: { files: [new File(["image"], "screen.png", { type: "image/png" })] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Storage key")).toHaveValue("apps/sample/screen.png");
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      `/api/admin/apps/${adminApplication.id}/uploads`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://r2.example.test/signed-upload",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("calculates release file size and SHA-256 during R2 upload", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          upload: {
+            storageKey: "releases/sample/installer.zip",
+            uploadUrl: "https://r2.example.test/signed-upload",
+            headers: { "Content-Type": "application/octet-stream" },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+
+    renderWithLanguage(
+      <ApplicationsAdmin
+        applications={[adminApplication]}
+        platforms={[{ code: "WINDOWS", name: "Windows" }]}
+        downloadsConfigured={false}
+        uploadsConfigured
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Releases \(0\)/i }));
+    fireEvent.change(screen.getByLabelText("Upload release file"), {
+      target: { files: [new File(["hello"], "installer.zip")] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("File storage key")).toHaveValue(
+        "releases/sample/installer.zip",
+      );
+      expect(screen.getByLabelText("File size (bytes)")).toHaveValue(5);
+      expect(screen.getByLabelText("SHA-256 checksum")).toHaveValue(
+        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      );
+    });
   });
 });
 

@@ -5,6 +5,7 @@ import {
   listAdminApplications,
   publicReleaseUrl,
 } from "@/src/lib/applications";
+import { isR2Configured } from "@/src/lib/storage";
 
 const titles: Record<string, string> = {
   "payments-receipts": "Payments & receipts",
@@ -42,6 +43,7 @@ export default async function AdminSectionPage({
               applications: applicationData[0],
               platforms: applicationData[1].platforms,
               downloadsConfigured: publicReleaseUrl("health-check.zip") !== null,
+              uploadsConfigured: isR2Configured(),
             }
           : undefined
       }

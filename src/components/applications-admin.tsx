@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -16,12 +17,59 @@ import {
 import { Button, PageHeading, Panel, StatusBadge } from "@/src/components/ui";
 import type { AdminApplication } from "@/src/shared/applications";
 import type { PlatformCode } from "@prisma/client";
+import {
+  APPLICATION_ASSET_CONTENT_TYPES,
+  APPLICATION_ASSET_UPLOAD_LIMIT_BYTES,
+  APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES,
+} from "@/src/shared/applications";
 
 type AdminPlatform = { code: PlatformCode; name: string };
 
 type ApiResult = {
   error?: { message?: string } | string;
+  upload?: {
+    storageKey: string;
+    uploadUrl: string;
+    headers: Record<string, string>;
+    maxFileSizeBytes: number;
+  };
 };
+
+type UploadedApplicationFile = {
+  storageKey: string;
+  checksumSha256: string | null;
+};
+
+function assetContentType(file: File): string {
+  const contentType = file.type.toLowerCase();
+  if (
+    APPLICATION_ASSET_CONTENT_TYPES.includes(
+      contentType as (typeof APPLICATION_ASSET_CONTENT_TYPES)[number],
+    )
+  ) {
+    return contentType;
+  }
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  return (
+    {
+      avif: "image/avif",
+      jpeg: "image/jpeg",
+      jpg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+    }[extension ?? ""] ?? ""
+  );
+}
+
+async function fileSha256(file: File): Promise<string> {
+  const hash = sha256.create();
+  const chunkSize = 4 * 1024 * 1024;
+  for (let offset = 0; offset < file.size; offset += chunkSize) {
+    const chunk = await file.slice(offset, offset + chunkSize).arrayBuffer();
+    hash.update(new Uint8Array(chunk));
+  }
+  return Array.from(hash.digest(), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 async function mutate(
   url: string,
@@ -60,10 +108,12 @@ export function ApplicationsAdmin({
   applications,
   platforms,
   downloadsConfigured,
+  uploadsConfigured,
 }: {
   applications: AdminApplication[];
   platforms: AdminPlatform[];
   downloadsConfigured: boolean;
+  uploadsConfigured: boolean;
 }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
@@ -113,7 +163,12 @@ export function ApplicationsAdmin({
       />
       {!downloadsConfigured && (
         <p className="catalog-admin-warning" role="status">
-          Public release downloads are not configured. Set PUBLIC_RELEASE_BASE_URL to serve release files.
+          Public release downloads are not configured. Set PUBLIC_RELEASE_BASE_URL to serve R2 release files.
+        </p>
+      )}
+      {!uploadsConfigured && (
+        <p className="catalog-admin-warning" role="status">
+          File uploads are unavailable until the Cloudflare R2 credentials are configured.
         </p>
       )}
       {error && <p className="catalog-admin-error" role="alert">{error}</p>}
@@ -128,6 +183,7 @@ export function ApplicationsAdmin({
               <label className="field-label">Developer<input name="developer" minLength={2} maxLength={160} required /></label>
               <label className="field-label">Category<input name="category" maxLength={100} placeholder="Media production" /></label>
               <label className="field-label">Icon storage key<input name="iconKey" maxLength={512} placeholder="apps/example/icon.png" /></label>
+              <p className="catalog-admin-muted catalog-field-wide">Create the draft first, then upload an icon from its details.</p>
               <label className="field-label catalog-admin-checkbox"><input type="checkbox" name="featured" /> Feature this application</label>
               <label className="field-label catalog-field-wide">Short description<textarea name="summary" minLength={2} maxLength={280} required rows={2} /></label>
               <label className="field-label catalog-field-wide">Full description<textarea name="description" minLength={2} maxLength={20000} required rows={4} /></label>
@@ -152,6 +208,7 @@ export function ApplicationsAdmin({
               onError={setError}
               onNotice={setNotice}
               downloadsConfigured={downloadsConfigured}
+              uploadsConfigured={uploadsConfigured}
             />
           ))}
         </div>
@@ -166,12 +223,14 @@ function ApplicationEditor({
   onError,
   onNotice,
   downloadsConfigured,
+  uploadsConfigured,
 }: {
   application: AdminApplication;
   platforms: AdminPlatform[];
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   downloadsConfigured: boolean;
+  uploadsConfigured: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -179,6 +238,127 @@ function ApplicationEditor({
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [screenshotsOpen, setScreenshotsOpen] = useState(false);
   const apiPath = `/api/admin/apps/${application.id}`;
+
+  async function uploadFile(
+    file: File,
+    area: "assets" | "releases",
+  ): Promise<UploadedApplicationFile> {
+    if (!uploadsConfigured) throw new Error("Cloudflare R2 uploads are not configured.");
+    const maxFileSizeBytes =
+      area === "assets"
+        ? APPLICATION_ASSET_UPLOAD_LIMIT_BYTES
+        : APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES;
+    if (file.size < 1 || file.size > maxFileSizeBytes) {
+      throw new Error(
+        `Choose a file smaller than ${area === "assets" ? "10 MB" : "1 GB"}.`,
+      );
+    }
+    const contentType =
+      area === "assets" ? assetContentType(file) : "application/octet-stream";
+    if (area === "assets" && !contentType) {
+      throw new Error("Choose a PNG, JPEG, WebP, or AVIF image.");
+    }
+
+    const checksumSha256 = area === "releases" ? await fileSha256(file) : null;
+    const response = await fetch(`${apiPath}/uploads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        area,
+        fileName: file.name,
+        contentType,
+        fileSizeBytes: file.size,
+      }),
+    });
+    let result: ApiResult = {};
+    try {
+      result = (await response.json()) as ApiResult;
+    } catch {
+      if (!response.ok) throw new Error("Could not prepare the R2 upload.");
+    }
+    if (!response.ok) {
+      if (typeof result.error === "string") throw new Error(result.error);
+      throw new Error(result.error?.message ?? "Could not prepare the R2 upload.");
+    }
+    if (!result.upload) throw new Error("The upload service returned an invalid response.");
+
+    let uploadResponse: Response;
+    try {
+      uploadResponse = await fetch(result.upload.uploadUrl, {
+        method: "PUT",
+        headers: result.upload.headers,
+        body: file,
+      });
+    } catch {
+      throw new Error("Could not reach R2. Check the bucket CORS policy and try again.");
+    }
+    if (!uploadResponse.ok) {
+      throw new Error("R2 rejected the file. Check the bucket CORS policy and upload permissions.");
+    }
+    return {
+      storageKey: result.upload.storageKey,
+      checksumSha256,
+    };
+  }
+
+  async function uploadAsset(
+    event: ChangeEvent<HTMLInputElement>,
+    fieldName: "iconKey" | "storageKey",
+    label: string,
+  ) {
+    const input = event.currentTarget;
+    const form = input.form;
+    const file = input.files?.[0];
+    if (!form || !file) return;
+    setBusy(true);
+    onError("");
+    onNotice("");
+    try {
+      const upload = await uploadFile(file, "assets");
+      const keyInput = form.elements.namedItem(fieldName);
+      if (!(keyInput instanceof HTMLInputElement)) {
+        throw new Error("The storage key field is missing.");
+      }
+      keyInput.value = upload.storageKey;
+      onNotice(`${label} uploaded to R2.`);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "The file could not be uploaded.");
+    } finally {
+      setBusy(false);
+      input.value = "";
+    }
+  }
+
+  async function uploadRelease(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const form = input.form;
+    const file = input.files?.[0];
+    if (!form || !file) return;
+    setBusy(true);
+    onError("");
+    onNotice("");
+    try {
+      const upload = await uploadFile(file, "releases");
+      const fields: Record<string, string> = {
+        fileKey: upload.storageKey,
+        fileSizeBytes: String(file.size),
+        checksumSha256: upload.checksumSha256 ?? "",
+      };
+      for (const [name, value] of Object.entries(fields)) {
+        const field = form.elements.namedItem(name);
+        if (!(field instanceof HTMLInputElement)) {
+          throw new Error("Release metadata fields are missing.");
+        }
+        field.value = value;
+      }
+      onNotice("Release file uploaded to R2 and verified with SHA-256.");
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "The release file could not be uploaded.");
+    } finally {
+      setBusy(false);
+      input.value = "";
+    }
+  }
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -326,6 +506,7 @@ function ApplicationEditor({
             <label className="field-label">Developer<input name="developer" defaultValue={application.developer} minLength={2} maxLength={160} required /></label>
             <label className="field-label">Category<input name="category" defaultValue={application.category?.name ?? ""} maxLength={100} /></label>
             <label className="field-label">Icon storage key<input name="iconKey" defaultValue={application.iconKey ?? ""} maxLength={512} /></label>
+            <label className="field-label">Upload icon<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "iconKey", "Icon")} /></label>
             <label className="field-label">Visibility<select name="status" defaultValue={application.status}><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
             <label className="field-label catalog-field-wide">Short description<textarea name="summary" defaultValue={application.summary} minLength={2} maxLength={280} rows={2} required /></label>
             <label className="field-label catalog-field-wide">Full description<textarea name="description" defaultValue={application.description} minLength={2} maxLength={20000} rows={4} required /></label>
@@ -349,6 +530,7 @@ function ApplicationEditor({
             </div>
           ))}
           <form className="catalog-admin-inline-form" onSubmit={addRelease}>
+            <label className="field-label catalog-field-wide">Upload release file<input type="file" disabled={busy || !uploadsConfigured} onChange={uploadRelease} /></label>
             <label className="field-label">Platform<select name="platformCode" required defaultValue=""><option value="" disabled>Select platform</option>{platforms.map((platform) => <option value={platform.code} key={platform.code}>{platform.name}</option>)}</select></label>
             <label className="field-label">Version<input name="version" maxLength={60} required /></label>
             <label className="field-label">File size (bytes)<input name="fileSizeBytes" type="number" min={1} required /></label>
@@ -358,6 +540,7 @@ function ApplicationEditor({
             <label className="field-label catalog-field-wide">Minimum requirements<input name="minimumRequirements" maxLength={500} /></label>
             <div className="form-actions catalog-field-wide"><Button variant="secondary"><Plus size={14} /> Add draft release</Button></div>
           </form>
+          <p className="catalog-admin-muted">Upload a release up to 1 GB. Its SHA-256 checksum and size are filled in automatically.</p>
           {!downloadsConfigured && <p className="catalog-admin-muted">Releases can be prepared, but downloads remain unavailable until storage is configured.</p>}
         </div>
       )}
@@ -371,12 +554,13 @@ function ApplicationEditor({
             </div>
           ))}
           <form className="catalog-admin-inline-form" onSubmit={addScreenshot}>
+            <label className="field-label">Upload screenshot<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "storageKey", "Screenshot")} /></label>
             <label className="field-label">Storage key<input name="storageKey" maxLength={512} placeholder="apps/example/screen-1.png" required /></label>
             <label className="field-label">Alt text<input name="altText" maxLength={240} /></label>
             <label className="field-label">Sort order<input name="sortOrder" type="number" min={0} defaultValue={0} /></label>
             <div className="form-actions"><Button variant="secondary"><ImagePlus size={14} /> Add reference</Button></div>
           </form>
-          <p className="catalog-admin-muted">Add references to images uploaded to your configured asset storage.</p>
+          <p className="catalog-admin-muted">Images must be PNG, JPEG, WebP, or AVIF and no larger than 10 MB.</p>
         </div>
       )}
     </Panel>

@@ -14,8 +14,10 @@ export function jsonBodyError(
   return NextResponse.json({ error: { code, message } }, { status });
 }
 
-export async function readJsonBody(request: Request): Promise<unknown> {
-  const maxBytes = 16_384;
+export async function readJsonBody(
+  request: Request,
+  maxBytes = 16_384,
+): Promise<unknown> {
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     throw new AuthError(413, "Request body is too large.", "BODY_TOO_LARGE");

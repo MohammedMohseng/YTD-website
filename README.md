@@ -32,6 +32,21 @@ Financial ledger records are append-only. Correcting a wallet transaction requir
 
 ## Application catalog
 
-Published software is loaded from PostgreSQL at `/apps` and on the landing page. Administrators manage application metadata, category, visibility, screenshots, and platform-specific release records from `/admin/apps-software`. Screenshot and release forms store safe object keys only; upload transport and bucket permissions must be configured separately.
+Published software is loaded from PostgreSQL at `/apps` and on the landing page. Administrators manage application metadata, category, visibility, screenshots, and platform-specific release records from `/admin/apps-software`. They can upload images and release files directly to Cloudflare R2 using short-lived, content-type-bound upload URLs; file bytes do not pass through the Next.js server. The admin interface supports PNG, JPEG, WebP, or AVIF images up to 10 MB and release files up to 1 GB. Release size and SHA-256 are populated from the selected file.
 
-Set `PUBLIC_ASSET_BASE_URL` to a public, read-only object-storage prefix for icons and screenshots. Set `PUBLIC_RELEASE_BASE_URL` to a public, read-only prefix for downloadable application releases. Both URLs must use HTTPS in production. Leave them unset until those public storage prefixes are ready; the UI will not expose nonfunctional download links.
+Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME` in `.env.local` to enable uploads. Create an R2 API token scoped to the bucket with object read/write permissions. Never prefix these secrets with `NEXT_PUBLIC_` or commit them.
+
+Configure the bucket's CORS policy to allow `PUT` from your admin site's exact origin and allow the `Content-Type` request header. For example:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://your-site.example"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Enable public reads for the objects you intend to display/download and attach an R2 custom domain. Set `PUBLIC_ASSET_BASE_URL` and `PUBLIC_RELEASE_BASE_URL` to the HTTPS custom-domain root (they may be the same domain); uploaded object keys contain their own `apps/` or `releases/` path. Without the matching public URL, assets are omitted and release downloads stay unavailable even when uploads are configured.

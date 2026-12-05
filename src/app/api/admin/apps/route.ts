@@ -21,7 +21,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await requireAdminUser();
-    await createApplication(await readJsonBody(request));
+    await createApplication(await readJsonBody(request, 128 * 1024));
     return Response.json({ success: true }, { status: 201 });
   } catch (error) {
     return applicationRouteErrorResponse(error);
