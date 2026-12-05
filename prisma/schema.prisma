@@ -1,0 +1,442 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum PlatformCode {
+  ANDROID
+  WINDOWS
+  LINUX
+}
+
+enum ApplicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ReleaseStatus {
+  DRAFT
+  AVAILABLE
+  DISABLED
+}
+
+enum ServiceCategory {
+  VIDEO
+  PDF
+  DOWNLOADS
+}
+
+enum ServiceUsageStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum DownloadAccessPolicy {
+  FREE
+  CREDIT_BASED
+  ONE_TIME_PURCHASE
+}
+
+enum WalletTransactionType {
+  SIGNUP_BONUS
+  REFERRAL_REWARD
+  PURCHASE
+  SERVICE_USAGE
+  REFUND
+  ADMIN_ADJUSTMENT
+  PROMOTION
+}
+
+enum WalletReservationStatus {
+  RESERVED
+  SETTLED
+  RELEASED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+  REWARDED
+  REVIEW_REQUIRED
+}
+
+enum ReferralRewardStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+model User {
+  id                 String              @id @default(uuid()) @db.Uuid
+  email              String              @unique @db.VarChar(320)
+  name               String              @db.VarChar(120)
+  passwordHash       String?             @db.VarChar(255)
+  role               UserRole            @default(USER)
+  status             UserStatus          @default(ACTIVE)
+  creditBalance      BigInt              @default(0)
+  referralCode       String              @unique @db.VarChar(24)
+  referredById       String?             @db.Uuid
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+  referrer           User?               @relation("UserReferrals", fields: [referredById], references: [id], onDelete: Restrict)
+  referredUsers      User[]              @relation("UserReferrals")
+  sessions           Session[]
+  walletTransactions WalletTransaction[]
+  walletReservations WalletReservation[]
+  payments           Payment[]           @relation("PaymentCustomer")
+  reviewedPayments   Payment[]           @relation("PaymentReviewer")
+  serviceUsages      ServiceUsage[]
+  downloads          UserDownload[]
+  referralsMade      Referral[]          @relation("ReferralReferrer")
+  referralRecord     Referral?           @relation("ReferralReferred")
+  referralRewards    ReferralReward[]    @relation("ReferralRewardBeneficiary")
+  auditLogs          AuditLog[]          @relation("AuditActor")
+
+  @@index([role, status])
+  @@index([referredById])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @db.VarChar(128)
+  userId    String   @db.Uuid
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Platform {
+  id        String               @id @default(uuid()) @db.Uuid
+  code      PlatformCode         @unique
+  name      String               @db.VarChar(80)
+  isActive  Boolean              @default(true)
+  releases  ApplicationRelease[]
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+}
+
+model ApplicationCategory {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String        @db.VarChar(100)
+  slug         String        @unique @db.VarChar(120)
+  description  String?       @db.VarChar(500)
+  applications Application[]
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+}
+
+model Application {
+  id          String                  @id @default(uuid()) @db.Uuid
+  name        String                  @db.VarChar(160)
+  slug        String                  @unique @db.VarChar(180)
+  summary     String                  @db.VarChar(280)
+  description String                  @db.Text
+  iconKey     String?                 @db.VarChar(512)
+  developer   String                  @db.VarChar(160)
+  status      ApplicationStatus       @default(DRAFT)
+  featured    Boolean                 @default(false)
+  categoryId  String?                 @db.Uuid
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
+  category    ApplicationCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  screenshots ApplicationScreenshot[]
+  releases    ApplicationRelease[]
+
+  @@index([status, featured, createdAt])
+  @@index([categoryId])
+}
+
+model ApplicationScreenshot {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  storageKey    String      @db.VarChar(512)
+  altText       String?     @db.VarChar(240)
+  sortOrder     Int         @default(0)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, sortOrder])
+}
+
+model ApplicationRelease {
+  id                  String        @id @default(uuid()) @db.Uuid
+  applicationId       String        @db.Uuid
+  platformId          String        @db.Uuid
+  version             String        @db.VarChar(60)
+  releaseNotes        String?       @db.Text
+  fileKey             String        @db.VarChar(512)
+  fileSizeBytes       BigInt
+  checksumSha256      String        @db.Char(64)
+  minimumRequirements String?       @db.VarChar(500)
+  status              ReleaseStatus @default(DRAFT)
+  releasedAt          DateTime?     @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+  application         Application   @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  platform            Platform      @relation(fields: [platformId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, platformId, version])
+  @@index([applicationId, status, releasedAt])
+  @@index([platformId, status])
+}
+
+model Service {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String          @db.VarChar(160)
+  slug        String          @unique @db.VarChar(180)
+  description String          @db.Text
+  category    ServiceCategory
+  pointsCost  BigInt
+  config      Json?
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+  usages      ServiceUsage[]
+
+  @@index([category, isActive])
+}
+
+model ServiceUsage {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @db.Uuid
+  serviceId          String             @db.Uuid
+  status             ServiceUsageStatus @default(QUEUED)
+  pointsCostSnapshot BigInt
+  inputFileKey       String?            @db.VarChar(512)
+  outputFileKey      String?            @db.VarChar(512)
+  idempotencyKey     String             @unique @db.VarChar(128)
+  errorCode          String?            @db.VarChar(80)
+  errorMessage       String?            @db.VarChar(500)
+  queuedAt           DateTime           @default(now()) @db.Timestamptz(3)
+  startedAt          DateTime?          @db.Timestamptz(3)
+  finishedAt         DateTime?          @db.Timestamptz(3)
+  user               User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  service            Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  reservation        WalletReservation?
+
+  @@index([userId, queuedAt])
+  @@index([serviceId, status])
+  @@index([status, queuedAt])
+}
+
+model Download {
+  id            String               @id @default(uuid()) @db.Uuid
+  title         String               @db.VarChar(160)
+  slug          String               @unique @db.VarChar(180)
+  description   String               @db.Text
+  category      String               @db.VarChar(100)
+  fileKey       String               @db.VarChar(512)
+  fileSizeBytes BigInt
+  version       String?              @db.VarChar(60)
+  pointsCost    BigInt               @default(0)
+  accessPolicy  DownloadAccessPolicy @default(FREE)
+  isActive      Boolean              @default(true)
+  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(3)
+  userAccess    UserDownload[]
+
+  @@index([category, isActive])
+  @@index([isActive, createdAt])
+}
+
+model UserDownload {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  downloadId     String    @db.Uuid
+  grantedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  lastDownloaded DateTime? @db.Timestamptz(3)
+  downloadCount  Int       @default(0)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  download       Download  @relation(fields: [downloadId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, downloadId])
+  @@index([userId, grantedAt])
+}
+
+model WalletTransaction {
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @db.Uuid
+  amount         BigInt
+  type           WalletTransactionType
+  referenceType  String?               @db.VarChar(60)
+  referenceId    String?               @db.VarChar(128)
+  idempotencyKey String                @unique @db.VarChar(160)
+  description    String                @db.VarChar(500)
+  metadata       Json?
+  paymentId      String?               @unique @db.Uuid
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  payment        Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  referralReward ReferralReward?       @relation("RewardTransaction")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([referenceType, referenceId])
+}
+
+model WalletReservation {
+  id        String                  @id @default(uuid()) @db.Uuid
+  userId    String                  @db.Uuid
+  usageId   String                  @unique @db.Uuid
+  amount    BigInt
+  status    WalletReservationStatus @default(RESERVED)
+  expiresAt DateTime?               @db.Timestamptz(3)
+  createdAt DateTime                @default(now()) @db.Timestamptz(3)
+  settledAt DateTime?               @db.Timestamptz(3)
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  usage     ServiceUsage            @relation(fields: [usageId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}
+
+model CreditPackage {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(120)
+  description String?   @db.VarChar(500)
+  credits     BigInt
+  price       Decimal   @db.Decimal(12, 2)
+  currency    String    @default("USD") @db.Char(3)
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  payments    Payment[]
+
+  @@index([isActive, sortOrder])
+}
+
+model PaymentMethod {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(120)
+  logoKey         String?   @db.VarChar(512)
+  transferDetails Json
+  instructions    String    @db.Text
+  isActive        Boolean   @default(true)
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  payments        Payment[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Payment {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @db.Uuid
+  packageId         String             @db.Uuid
+  paymentMethodId   String             @db.Uuid
+  status            PaymentStatus      @default(PENDING)
+  creditsSnapshot   BigInt
+  priceSnapshot     Decimal            @db.Decimal(12, 2)
+  currencySnapshot  String             @db.Char(3)
+  receiptKey        String?            @db.VarChar(512)
+  customerNote      String?            @db.VarChar(1000)
+  reviewerNote      String?            @db.VarChar(1000)
+  reviewedById      String?            @db.Uuid
+  reviewedAt        DateTime?          @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  user              User               @relation("PaymentCustomer", fields: [userId], references: [id], onDelete: Restrict)
+  package           CreditPackage      @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  paymentMethod     PaymentMethod      @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  reviewer          User?              @relation("PaymentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  walletTransaction WalletTransaction?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([reviewedById, reviewedAt])
+}
+
+model Referral {
+  id               String           @id @default(uuid()) @db.Uuid
+  referrerId       String           @db.Uuid
+  referredUserId   String           @unique @db.Uuid
+  referralCodeUsed String           @db.VarChar(24)
+  status           ReferralStatus   @default(PENDING)
+  qualifiedAt      DateTime?        @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  referrer         User             @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
+  referredUser     User             @relation("ReferralReferred", fields: [referredUserId], references: [id], onDelete: Restrict)
+  rewards          ReferralReward[]
+
+  @@index([referrerId, createdAt])
+  @@index([status, qualifiedAt])
+}
+
+model ReferralReward {
+  id             String               @id @default(uuid()) @db.Uuid
+  referralId     String               @db.Uuid
+  beneficiaryId  String               @db.Uuid
+  credits        BigInt
+  status         ReferralRewardStatus @default(PENDING)
+  idempotencyKey String               @unique @db.VarChar(160)
+  transactionId  String?              @unique @db.Uuid
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  paidAt         DateTime?            @db.Timestamptz(3)
+  referral       Referral             @relation(fields: [referralId], references: [id], onDelete: Restrict)
+  beneficiary    User                 @relation("ReferralRewardBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  transaction    WalletTransaction?   @relation("RewardTransaction", fields: [transactionId], references: [id], onDelete: Restrict)
+
+  @@unique([referralId, beneficiaryId])
+  @@index([beneficiaryId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  isPublic  Boolean  @default(false)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(100)
+  entityId   String?  @db.VarChar(128)
+  details    Json?
+  ipAddress  String?  @db.VarChar(45)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+}
+
+model AuthRateLimitBucket {
+  key             String   @id @db.VarChar(64)
+  windowStartedAt DateTime @db.Timestamptz(3)
+  attempts        Int      @default(0)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([windowStartedAt])
+}
