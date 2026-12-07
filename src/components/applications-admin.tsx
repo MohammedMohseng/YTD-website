@@ -15,6 +15,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button, PageHeading, Panel, StatusBadge } from "@/src/components/ui";
+import { useLanguage } from "@/src/components/language-provider";
+import { getApiErrorMessage, type ApiErrorPayload } from "@/src/lib/api-errors";
 import type { AdminApplication } from "@/src/shared/applications";
 import type { PlatformCode } from "@prisma/client";
 import {
@@ -25,8 +27,7 @@ import {
 
 type AdminPlatform = { code: PlatformCode; name: string };
 
-type ApiResult = {
-  error?: { message?: string } | string;
+type ApiResult = ApiErrorPayload & {
   upload?: {
     storageKey: string;
     uploadUrl: string;
@@ -74,7 +75,8 @@ async function fileSha256(file: File): Promise<string> {
 async function mutate(
   url: string,
   method: "POST" | "PATCH" | "DELETE",
-  body?: unknown,
+  body: unknown | undefined,
+  t: (key: string) => string,
 ): Promise<string | null> {
   try {
     const response = await fetch(url, {
@@ -90,13 +92,12 @@ async function mutate(
     try {
       result = (await response.json()) as ApiResult;
     } catch {
-      if (!response.ok) return "The request could not be completed.";
+      if (!response.ok) return t("admin.apps.requestFailed");
     }
     if (response.ok) return null;
-    if (typeof result.error === "string") return result.error;
-    return result.error?.message ?? "The request could not be completed.";
+    return getApiErrorMessage(result, t, "admin.apps.requestFailed");
   } catch {
-    return "Could not reach Digital Hub. Check your connection and try again.";
+    return t("admin.apps.networkError");
   }
 }
 
@@ -116,6 +117,7 @@ export function ApplicationsAdmin({
   uploadsConfigured: boolean;
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [createOpen, setCreateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -137,7 +139,7 @@ export function ApplicationsAdmin({
       category: formValue(values, "category") || null,
       iconKey: formValue(values, "iconKey") || null,
       featured: values.get("featured") === "on",
-    });
+    }, t);
     setBusy(false);
     if (message) {
       setError(message);
@@ -145,58 +147,58 @@ export function ApplicationsAdmin({
     }
     form.reset();
     setCreateOpen(false);
-    setNotice("Application saved as a draft.");
+    setNotice(t("admin.apps.applicationSaved"));
     router.refresh();
   }
 
   return (
     <>
       <PageHeading
-        eyebrow="CATALOG & TOOLS"
-        title="Apps & software"
-        description="Manage published application information, screenshots, and platform-specific releases."
+        eyebrow={t("admin.apps.eyebrow")}
+        title={t("admin.apps.title")}
+        description={t("admin.apps.description")}
         action={
           <Button onClick={() => setCreateOpen((open) => !open)}>
-            <Plus size={16} /> {createOpen ? "Close form" : "Add application"}
+            <Plus size={16} /> {createOpen ? t("admin.apps.closeForm") : t("admin.apps.addApplication")}
           </Button>
         }
       />
       {!downloadsConfigured && (
         <p className="catalog-admin-warning" role="status">
-          Public release downloads are not configured. Set PUBLIC_RELEASE_BASE_URL to serve R2 release files.
+          {t("admin.apps.downloadsUnavailable")}
         </p>
       )}
       {!uploadsConfigured && (
         <p className="catalog-admin-warning" role="status">
-          File uploads are unavailable until the Cloudflare R2 credentials are configured.
+          {t("admin.apps.uploadsUnavailable")}
         </p>
       )}
       {error && <p className="catalog-admin-error" role="alert">{error}</p>}
       {notice && <p className="catalog-admin-notice" role="status">{notice}</p>}
       {createOpen && (
         <Panel className="catalog-admin-form">
-          <h2>New application</h2>
+          <h2>{t("admin.apps.newApplication")}</h2>
           <form onSubmit={createApplication}>
             <div className="form-grid">
-              <label className="field-label">Application name<input name="name" minLength={2} maxLength={160} required /></label>
-              <label className="field-label">URL slug <input name="slug" placeholder="generated-from-name" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={180} /></label>
-              <label className="field-label">Developer<input name="developer" minLength={2} maxLength={160} required /></label>
-              <label className="field-label">Category<input name="category" maxLength={100} placeholder="Media production" /></label>
-              <label className="field-label">Icon storage key<input name="iconKey" maxLength={512} placeholder="apps/example/icon.png" /></label>
-              <p className="catalog-admin-muted catalog-field-wide">Create the draft first, then upload an icon from its details.</p>
-              <label className="field-label catalog-admin-checkbox"><input type="checkbox" name="featured" /> Feature this application</label>
-              <label className="field-label catalog-field-wide">Short description<textarea name="summary" minLength={2} maxLength={280} required rows={2} /></label>
-              <label className="field-label catalog-field-wide">Full description<textarea name="description" minLength={2} maxLength={20000} required rows={4} /></label>
+              <label className="field-label">{t("admin.apps.name")}<input name="name" minLength={2} maxLength={160} required /></label>
+              <label className="field-label">{t("admin.apps.urlSlug")} <input name="slug" placeholder={t("admin.apps.generatedSlug")} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={180} /></label>
+              <label className="field-label">{t("admin.apps.developer")}<input name="developer" minLength={2} maxLength={160} required /></label>
+              <label className="field-label">{t("admin.apps.category")}<input name="category" maxLength={100} placeholder={t("admin.apps.categoryPlaceholder")} /></label>
+              <label className="field-label">{t("admin.apps.iconStorageKey")}<input name="iconKey" maxLength={512} placeholder={t("admin.apps.iconKeyPlaceholder")} /></label>
+              <p className="catalog-admin-muted catalog-field-wide">{t("admin.apps.createDraftFirst")}</p>
+              <label className="field-label catalog-admin-checkbox"><input type="checkbox" name="featured" /> {t("admin.apps.featureApplication")}</label>
+              <label className="field-label catalog-field-wide">{t("admin.apps.shortDescription")}<textarea name="summary" minLength={2} maxLength={280} required rows={2} /></label>
+              <label className="field-label catalog-field-wide">{t("admin.apps.fullDescription")}<textarea name="description" minLength={2} maxLength={20000} required rows={4} /></label>
             </div>
-            <div className="form-actions"><Button disabled={busy}>{busy ? "Saving..." : "Create draft"}</Button></div>
+            <div className="form-actions"><Button disabled={busy}>{busy ? t("common.saving") : t("admin.apps.createDraft")}</Button></div>
           </form>
         </Panel>
       )}
       {applications.length === 0 && !createOpen ? (
         <Panel className="catalog-admin-empty">
           <PackageOpen size={23} />
-          <h2>No applications yet</h2>
-          <p>Create an application to start building the public software catalog.</p>
+          <h2>{t("admin.apps.noApplications")}</h2>
+          <p>{t("admin.apps.emptyDescription")}</p>
         </Panel>
       ) : (
         <div className="catalog-admin-list">
@@ -233,6 +235,7 @@ function ApplicationEditor({
   uploadsConfigured: boolean;
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
@@ -243,20 +246,20 @@ function ApplicationEditor({
     file: File,
     area: "assets" | "releases",
   ): Promise<UploadedApplicationFile> {
-    if (!uploadsConfigured) throw new Error("Cloudflare R2 uploads are not configured.");
+    if (!uploadsConfigured) throw new Error(t("admin.apps.uploadNotConfigured"));
     const maxFileSizeBytes =
       area === "assets"
         ? APPLICATION_ASSET_UPLOAD_LIMIT_BYTES
         : APPLICATION_RELEASE_UPLOAD_LIMIT_BYTES;
     if (file.size < 1 || file.size > maxFileSizeBytes) {
       throw new Error(
-        `Choose a file smaller than ${area === "assets" ? "10 MB" : "1 GB"}.`,
+        t(area === "assets" ? "admin.apps.uploadLimitAssets" : "admin.apps.uploadLimitReleases"),
       );
     }
     const contentType =
       area === "assets" ? assetContentType(file) : "application/octet-stream";
     if (area === "assets" && !contentType) {
-      throw new Error("Choose a PNG, JPEG, WebP, or AVIF image.");
+      throw new Error(t("admin.apps.invalidImage"));
     }
 
     const checksumSha256 = area === "releases" ? await fileSha256(file) : null;
@@ -274,13 +277,12 @@ function ApplicationEditor({
     try {
       result = (await response.json()) as ApiResult;
     } catch {
-      if (!response.ok) throw new Error("Could not prepare the R2 upload.");
+      if (!response.ok) throw new Error(t("admin.apps.prepareUploadError"));
     }
     if (!response.ok) {
-      if (typeof result.error === "string") throw new Error(result.error);
-      throw new Error(result.error?.message ?? "Could not prepare the R2 upload.");
+      throw new Error(getApiErrorMessage(result, t, "admin.apps.prepareUploadError"));
     }
-    if (!result.upload) throw new Error("The upload service returned an invalid response.");
+    if (!result.upload) throw new Error(t("admin.apps.invalidUploadResponse"));
 
     let uploadResponse: Response;
     try {
@@ -290,10 +292,10 @@ function ApplicationEditor({
         body: file,
       });
     } catch {
-      throw new Error("Could not reach R2. Check the bucket CORS policy and try again.");
+      throw new Error(t("admin.apps.r2ConnectionError"));
     }
     if (!uploadResponse.ok) {
-      throw new Error("R2 rejected the file. Check the bucket CORS policy and upload permissions.");
+      throw new Error(t("admin.apps.r2Rejected"));
     }
     return {
       storageKey: result.upload.storageKey,
@@ -304,7 +306,7 @@ function ApplicationEditor({
   async function uploadAsset(
     event: ChangeEvent<HTMLInputElement>,
     fieldName: "iconKey" | "storageKey",
-    label: string,
+    noticeKey: "admin.apps.iconUploaded" | "admin.apps.screenshotUploaded",
   ) {
     const input = event.currentTarget;
     const form = input.form;
@@ -317,12 +319,12 @@ function ApplicationEditor({
       const upload = await uploadFile(file, "assets");
       const keyInput = form.elements.namedItem(fieldName);
       if (!(keyInput instanceof HTMLInputElement)) {
-        throw new Error("The storage key field is missing.");
+        throw new Error(t("admin.apps.storageKeyMissing"));
       }
       keyInput.value = upload.storageKey;
-      onNotice(`${label} uploaded to R2.`);
+      onNotice(t(noticeKey));
     } catch (error) {
-      onError(error instanceof Error ? error.message : "The file could not be uploaded.");
+      onError(error instanceof Error ? error.message : t("admin.apps.uploadFailed"));
     } finally {
       setBusy(false);
       input.value = "";
@@ -347,13 +349,13 @@ function ApplicationEditor({
       for (const [name, value] of Object.entries(fields)) {
         const field = form.elements.namedItem(name);
         if (!(field instanceof HTMLInputElement)) {
-          throw new Error("Release metadata fields are missing.");
+          throw new Error(t("admin.apps.releaseMetadataMissing"));
         }
         field.value = value;
       }
-      onNotice("Release file uploaded to R2 and verified with SHA-256.");
+      onNotice(t("admin.apps.releaseUploaded"));
     } catch (error) {
-      onError(error instanceof Error ? error.message : "The release file could not be uploaded.");
+      onError(error instanceof Error ? error.message : t("admin.apps.releaseUploadFailed"));
     } finally {
       setBusy(false);
       input.value = "";
@@ -375,27 +377,27 @@ function ApplicationEditor({
       iconKey: formValue(values, "iconKey") || null,
       featured: values.get("featured") === "on",
       status: formValue(values, "status"),
-    });
+    }, t);
     setBusy(false);
     if (message) {
       onError(message);
       return;
     }
-    onNotice("Application details updated.");
+    onNotice(t("admin.apps.detailsUpdated"));
     router.refresh();
   }
 
   async function archive() {
-    if (!window.confirm(`Archive ${application.name}? It will no longer appear in the public catalog.`)) return;
+    if (!window.confirm(t("admin.apps.archiveConfirm").replace("{name}", application.name))) return;
     setBusy(true);
     onError("");
-    const message = await mutate(apiPath, "DELETE");
+    const message = await mutate(apiPath, "DELETE", undefined, t);
     setBusy(false);
     if (message) {
       onError(message);
       return;
     }
-    onNotice("Application archived.");
+    onNotice(t("admin.apps.applicationArchived"));
     router.refresh();
   }
 
@@ -412,13 +414,13 @@ function ApplicationEditor({
       checksumSha256: formValue(values, "checksumSha256"),
       minimumRequirements: formValue(values, "minimumRequirements") || null,
       status: "DRAFT",
-    });
+    }, t);
     if (message) {
       onError(message);
       return;
     }
     form.reset();
-    onNotice("Draft release added.");
+    onNotice(t("admin.apps.draftReleaseAdded"));
     router.refresh();
   }
 
@@ -430,13 +432,13 @@ function ApplicationEditor({
       storageKey: formValue(values, "storageKey"),
       altText: formValue(values, "altText") || null,
       sortOrder: Number(formValue(values, "sortOrder") || "0"),
-    });
+    }, t);
     if (message) {
       onError(message);
       return;
     }
     form.reset();
-    onNotice("Screenshot reference added.");
+    onNotice(t("admin.apps.screenshotAdded"));
     router.refresh();
   }
 
@@ -445,22 +447,23 @@ function ApplicationEditor({
       `${apiPath}/releases/${releaseId}`,
       isAvailable ? "DELETE" : "PATCH",
       isAvailable ? undefined : { status: "AVAILABLE" },
+      t,
     );
     if (message) {
       onError(message);
       return;
     }
-    onNotice(isAvailable ? "Release disabled." : "Release marked available.");
+    onNotice(t(isAvailable ? "admin.apps.releaseDisabled" : "admin.apps.releaseAvailable"));
     router.refresh();
   }
 
   async function deleteScreenshot(screenshotId: string) {
-    const message = await mutate(`${apiPath}/screenshots/${screenshotId}`, "DELETE");
+    const message = await mutate(`${apiPath}/screenshots/${screenshotId}`, "DELETE", undefined, t);
     if (message) {
       onError(message);
       return;
     }
-    onNotice("Screenshot reference removed.");
+    onNotice(t("admin.apps.screenshotRemoved"));
     router.refresh();
   }
 
@@ -473,17 +476,17 @@ function ApplicationEditor({
           <p>/{application.slug} · {application.developer}</p>
           <div className="catalog-admin-badges">
             <StatusBadge tone={application.status === "PUBLISHED" ? "success" : application.status === "ARCHIVED" ? "neutral" : "warning"}>
-              {application.status}
+              {t(`status.${application.status.toLowerCase()}`)}
             </StatusBadge>
-            {application.featured && <StatusBadge tone="purple">Featured</StatusBadge>}
+            {application.featured && <StatusBadge tone="purple">{t("admin.apps.featured")}</StatusBadge>}
           </div>
         </div>
         <div className="catalog-admin-head-actions">
           <button type="button" className="catalog-admin-toggle" onClick={() => setDetailsOpen((open) => !open)}>
-            {detailsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />} Details
+            {detailsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />} {t("admin.apps.details")}
           </button>
           {application.status !== "ARCHIVED" && (
-            <button type="button" className="catalog-admin-icon-button" onClick={archive} disabled={busy} aria-label={`Archive ${application.name}`}>
+            <button type="button" className="catalog-admin-icon-button" onClick={archive} disabled={busy} aria-label={t("admin.apps.archive").replace("{name}", application.name)}>
               <Archive size={16} />
             </button>
           )}
@@ -492,75 +495,75 @@ function ApplicationEditor({
       <p className="catalog-admin-summary">{application.summary}</p>
       <div className="catalog-admin-controls">
         <button type="button" onClick={() => setReleaseOpen((open) => !open)}>
-          <PackageOpen size={15} /> Releases ({application.releases.length})
+          <PackageOpen size={15} /> {t("admin.apps.releases")} ({application.releases.length})
         </button>
         <button type="button" onClick={() => setScreenshotsOpen((open) => !open)}>
-          <ImagePlus size={15} /> Screenshots ({application.screenshots.length})
+          <ImagePlus size={15} /> {t("admin.apps.screenshots")} ({application.screenshots.length})
         </button>
       </div>
       {detailsOpen && (
         <form className="catalog-admin-details" onSubmit={saveDetails}>
           <div className="form-grid">
-            <label className="field-label">Name<input name="name" defaultValue={application.name} minLength={2} maxLength={160} required /></label>
-            <label className="field-label">Slug<input name="slug" defaultValue={application.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={180} required /></label>
-            <label className="field-label">Developer<input name="developer" defaultValue={application.developer} minLength={2} maxLength={160} required /></label>
-            <label className="field-label">Category<input name="category" defaultValue={application.category?.name ?? ""} maxLength={100} /></label>
-            <label className="field-label">Icon storage key<input name="iconKey" defaultValue={application.iconKey ?? ""} maxLength={512} /></label>
-            <label className="field-label">Upload icon<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "iconKey", "Icon")} /></label>
-            <label className="field-label">Visibility<select name="status" defaultValue={application.status}><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
-            <label className="field-label catalog-field-wide">Short description<textarea name="summary" defaultValue={application.summary} minLength={2} maxLength={280} rows={2} required /></label>
-            <label className="field-label catalog-field-wide">Full description<textarea name="description" defaultValue={application.description} minLength={2} maxLength={20000} rows={4} required /></label>
-            <label className="field-label catalog-admin-checkbox"><input type="checkbox" name="featured" defaultChecked={application.featured} /> Featured application</label>
+            <label className="field-label">{t("admin.apps.name")}<input name="name" defaultValue={application.name} minLength={2} maxLength={160} required /></label>
+            <label className="field-label">{t("admin.apps.slug")}<input name="slug" defaultValue={application.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={180} required /></label>
+            <label className="field-label">{t("admin.apps.developer")}<input name="developer" defaultValue={application.developer} minLength={2} maxLength={160} required /></label>
+            <label className="field-label">{t("admin.apps.category")}<input name="category" defaultValue={application.category?.name ?? ""} maxLength={100} /></label>
+            <label className="field-label">{t("admin.apps.iconStorageKey")}<input name="iconKey" defaultValue={application.iconKey ?? ""} maxLength={512} /></label>
+            <label className="field-label">{t("admin.apps.uploadIcon")}<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "iconKey", "admin.apps.iconUploaded")} /></label>
+            <label className="field-label">{t("admin.apps.visibility")}<select name="status" defaultValue={application.status}><option value="DRAFT">{t("status.draft")}</option><option value="PUBLISHED">{t("status.published")}</option><option value="ARCHIVED">{t("status.archived")}</option></select></label>
+            <label className="field-label catalog-field-wide">{t("admin.apps.shortDescription")}<textarea name="summary" defaultValue={application.summary} minLength={2} maxLength={280} rows={2} required /></label>
+            <label className="field-label catalog-field-wide">{t("admin.apps.fullDescription")}<textarea name="description" defaultValue={application.description} minLength={2} maxLength={20000} rows={4} required /></label>
+            <label className="field-label catalog-admin-checkbox"><input type="checkbox" name="featured" defaultChecked={application.featured} /> {t("admin.apps.featuredApplication")}</label>
           </div>
           <div className="form-actions">
-            <Button disabled={busy}><Save size={14} /> {busy ? "Saving..." : "Save details"}</Button>
+            <Button disabled={busy}><Save size={14} /> {busy ? t("common.saving") : t("admin.apps.saveDetails")}</Button>
           </div>
         </form>
       )}
       {releaseOpen && (
         <div className="catalog-admin-subsection">
-          <h3>Application releases</h3>
+          <h3>{t("admin.apps.applicationReleases")}</h3>
           {application.releases.map((release) => (
             <div className="catalog-admin-release" key={release.id}>
               <span><strong>{release.platform.name}</strong> · v{release.version}</span>
-              <StatusBadge tone={release.status === "AVAILABLE" ? "success" : release.status === "DISABLED" ? "neutral" : "warning"}>{release.status}</StatusBadge>
-              <button type="button" className="catalog-admin-icon-button" onClick={() => setReleaseAvailability(release.id, release.status === "AVAILABLE")} aria-label={release.status === "AVAILABLE" ? "Disable release" : "Publish release"}>
+              <StatusBadge tone={release.status === "AVAILABLE" ? "success" : release.status === "DISABLED" ? "neutral" : "warning"}>{t(`status.${release.status.toLowerCase()}`)}</StatusBadge>
+              <button type="button" className="catalog-admin-icon-button" onClick={() => setReleaseAvailability(release.id, release.status === "AVAILABLE")} aria-label={release.status === "AVAILABLE" ? t("admin.apps.disableRelease") : t("admin.apps.publishRelease")}>
                 {release.status === "AVAILABLE" ? <Archive size={15} /> : <Check size={15} />}
               </button>
             </div>
           ))}
           <form className="catalog-admin-inline-form" onSubmit={addRelease}>
-            <label className="field-label catalog-field-wide">Upload release file<input type="file" disabled={busy || !uploadsConfigured} onChange={uploadRelease} /></label>
-            <label className="field-label">Platform<select name="platformCode" required defaultValue=""><option value="" disabled>Select platform</option>{platforms.map((platform) => <option value={platform.code} key={platform.code}>{platform.name}</option>)}</select></label>
-            <label className="field-label">Version<input name="version" maxLength={60} required /></label>
-            <label className="field-label">File size (bytes)<input name="fileSizeBytes" type="number" min={1} required /></label>
-            <label className="field-label">File storage key<input name="fileKey" maxLength={512} placeholder="releases/app/file.zip" required /></label>
-            <label className="field-label catalog-field-wide">SHA-256 checksum<input name="checksumSha256" minLength={64} maxLength={64} pattern="[a-fA-F0-9]{64}" required /></label>
-            <label className="field-label catalog-field-wide">Release notes<textarea name="releaseNotes" maxLength={20000} rows={2} /></label>
-            <label className="field-label catalog-field-wide">Minimum requirements<input name="minimumRequirements" maxLength={500} /></label>
-            <div className="form-actions catalog-field-wide"><Button variant="secondary"><Plus size={14} /> Add draft release</Button></div>
+            <label className="field-label catalog-field-wide">{t("admin.apps.uploadReleaseFile")}<input type="file" disabled={busy || !uploadsConfigured} onChange={uploadRelease} /></label>
+            <label className="field-label">{t("admin.apps.platform")}<select name="platformCode" required defaultValue=""><option value="" disabled>{t("admin.apps.selectPlatform")}</option>{platforms.map((platform) => <option value={platform.code} key={platform.code}>{platform.name}</option>)}</select></label>
+            <label className="field-label">{t("admin.apps.version")}<input name="version" maxLength={60} required /></label>
+            <label className="field-label">{t("admin.apps.fileSizeBytes")}<input name="fileSizeBytes" type="number" min={1} required /></label>
+            <label className="field-label">{t("admin.apps.fileStorageKey")}<input name="fileKey" maxLength={512} placeholder={t("admin.apps.releaseStoragePlaceholder")} required /></label>
+            <label className="field-label catalog-field-wide">{t("admin.apps.checksum")}<input name="checksumSha256" minLength={64} maxLength={64} pattern="[a-fA-F0-9]{64}" required /></label>
+            <label className="field-label catalog-field-wide">{t("admin.apps.releaseNotes")}<textarea name="releaseNotes" maxLength={20000} rows={2} /></label>
+            <label className="field-label catalog-field-wide">{t("admin.apps.minimumRequirements")}<input name="minimumRequirements" maxLength={500} /></label>
+            <div className="form-actions catalog-field-wide"><Button variant="secondary"><Plus size={14} /> {t("admin.apps.addDraftRelease")}</Button></div>
           </form>
-          <p className="catalog-admin-muted">Upload a release up to 1 GB. Its SHA-256 checksum and size are filled in automatically.</p>
-          {!downloadsConfigured && <p className="catalog-admin-muted">Releases can be prepared, but downloads remain unavailable until storage is configured.</p>}
+          <p className="catalog-admin-muted">{t("admin.apps.releaseUploadLimit")}</p>
+          {!downloadsConfigured && <p className="catalog-admin-muted">{t("admin.apps.downloadsUnavailableForRelease")}</p>}
         </div>
       )}
       {screenshotsOpen && (
         <div className="catalog-admin-subsection">
-          <h3>Screenshot references</h3>
+          <h3>{t("admin.apps.screenshotReferences")}</h3>
           {application.screenshots.map((screenshot) => (
             <div className="catalog-admin-release" key={screenshot.id}>
               <span><strong>{screenshot.storageKey}</strong>{screenshot.altText ? ` · ${screenshot.altText}` : ""}</span>
-              <button type="button" className="catalog-admin-icon-button" onClick={() => deleteScreenshot(screenshot.id)} aria-label="Remove screenshot reference"><Trash2 size={15} /></button>
+              <button type="button" className="catalog-admin-icon-button" onClick={() => deleteScreenshot(screenshot.id)} aria-label={t("admin.apps.removeScreenshot")}><Trash2 size={15} /></button>
             </div>
           ))}
           <form className="catalog-admin-inline-form" onSubmit={addScreenshot}>
-            <label className="field-label">Upload screenshot<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "storageKey", "Screenshot")} /></label>
-            <label className="field-label">Storage key<input name="storageKey" maxLength={512} placeholder="apps/example/screen-1.png" required /></label>
-            <label className="field-label">Alt text<input name="altText" maxLength={240} /></label>
-            <label className="field-label">Sort order<input name="sortOrder" type="number" min={0} defaultValue={0} /></label>
-            <div className="form-actions"><Button variant="secondary"><ImagePlus size={14} /> Add reference</Button></div>
+            <label className="field-label">{t("admin.apps.uploadScreenshot")}<input type="file" accept={APPLICATION_ASSET_CONTENT_TYPES.join(",")} disabled={busy || !uploadsConfigured} onChange={(event) => uploadAsset(event, "storageKey", "admin.apps.screenshotUploaded")} /></label>
+            <label className="field-label">{t("admin.apps.storageKey")}<input name="storageKey" maxLength={512} placeholder={t("admin.apps.screenshotStoragePlaceholder")} required /></label>
+            <label className="field-label">{t("admin.apps.altText")}<input name="altText" maxLength={240} /></label>
+            <label className="field-label">{t("common.sortOrder")}<input name="sortOrder" type="number" min={0} defaultValue={0} /></label>
+            <div className="form-actions"><Button variant="secondary"><ImagePlus size={14} /> {t("admin.apps.addReference")}</Button></div>
           </form>
-          <p className="catalog-admin-muted">Images must be PNG, JPEG, WebP, or AVIF and no larger than 10 MB.</p>
+          <p className="catalog-admin-muted">{t("admin.apps.imageRequirements")}</p>
         </div>
       )}
     </Panel>

@@ -110,6 +110,7 @@ model User {
   walletReservations WalletReservation[]
   payments           Payment[]           @relation("PaymentCustomer")
   reviewedPayments   Payment[]           @relation("PaymentReviewer")
+  paymentReceiptUploads PaymentReceiptUpload[]
   serviceUsages      ServiceUsage[]
   downloads          UserDownload[]
   referralsMade      Referral[]          @relation("ReferralReferrer")
@@ -356,7 +357,7 @@ model Payment {
   creditsSnapshot   BigInt
   priceSnapshot     Decimal            @db.Decimal(12, 2)
   currencySnapshot  String             @db.Char(3)
-  receiptKey        String?            @db.VarChar(512)
+  receiptKey        String?            @unique @db.VarChar(512)
   customerNote      String?            @db.VarChar(1000)
   reviewerNote      String?            @db.VarChar(1000)
   reviewedById      String?            @db.Uuid
@@ -368,10 +369,27 @@ model Payment {
   paymentMethod     PaymentMethod      @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
   reviewer          User?              @relation("PaymentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
   walletTransaction WalletTransaction?
+  receiptUpload     PaymentReceiptUpload?
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt])
   @@index([reviewedById, reviewedAt])
+}
+
+model PaymentReceiptUpload {
+  key         String    @id @db.VarChar(512)
+  userId      String    @db.Uuid
+  contentType String    @db.VarChar(100)
+  fileSize    Int
+  expiresAt   DateTime  @db.Timestamptz(3)
+  consumedAt  DateTime? @db.Timestamptz(3)
+  paymentId   String?   @unique @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
 }
 
 model Referral {

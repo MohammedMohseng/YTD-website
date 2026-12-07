@@ -126,6 +126,7 @@ function decodeTask(
 
   const task: DownloadTask = {
     id: requiredString(row, "id"),
+    ownerId: nullableString(row, "owner_id"),
     videoId: requiredString(row, "video_id"),
     title: requiredString(row, "title"),
     formatIds: formats,
@@ -155,6 +156,7 @@ export class DatabaseService implements DownloadTaskPersistence {
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS download_tasks (
         id TEXT PRIMARY KEY NOT NULL,
+        owner_id TEXT,
         video_id TEXT NOT NULL,
         title TEXT NOT NULL,
         format_ids TEXT NOT NULL,
@@ -173,6 +175,12 @@ export class DatabaseService implements DownloadTaskPersistence {
       CREATE INDEX IF NOT EXISTS download_tasks_created_at
         ON download_tasks(created_at DESC);
     `);
+    const columns = this.database
+      .prepare("PRAGMA table_info(download_tasks)")
+      .all() as Array<Record<string, SQLOutputValue>>;
+    if (!columns.some((column) => column.name === "owner_id")) {
+      this.database.exec("ALTER TABLE download_tasks ADD COLUMN owner_id TEXT");
+    }
   }
 
   loadTasks(): PersistedDownloadTask[] {
@@ -180,7 +188,7 @@ export class DatabaseService implements DownloadTaskPersistence {
     const rows = this.database
       .prepare(
         `
-        SELECT id, video_id, title, format_ids, quality, status, progress_percent,
+        SELECT id, owner_id, video_id, title, format_ids, quality, status, progress_percent,
           total_bytes, speed_bytes_per_second, eta_seconds, error, created_at,
           started_at, finished_at, output_directory
         FROM download_tasks
@@ -203,11 +211,12 @@ export class DatabaseService implements DownloadTaskPersistence {
       .prepare(
         `
         INSERT INTO download_tasks (
-          id, video_id, title, format_ids, quality, status, progress_percent,
+          id, owner_id, video_id, title, format_ids, quality, status, progress_percent,
           total_bytes, speed_bytes_per_second, eta_seconds, error, created_at,
           started_at, finished_at, output_directory
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
+          owner_id = excluded.owner_id,
           video_id = excluded.video_id,
           title = excluded.title,
           format_ids = excluded.format_ids,
@@ -226,6 +235,7 @@ export class DatabaseService implements DownloadTaskPersistence {
       )
       .run(
         task.id,
+        task.ownerId ?? null,
         task.videoId,
         task.title,
         JSON.stringify(task.formatIds),

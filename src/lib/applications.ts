@@ -10,6 +10,7 @@ import { prisma } from "@/src/lib/prisma";
 import {
   applicationStorage,
   isR2Configured,
+  R2_UPLOAD_URL_TTL_SECONDS,
   storageKeySchema,
 } from "@/src/lib/storage";
 import type {
@@ -497,7 +498,7 @@ export async function createApplicationUpload(applicationId: string, input: unkn
   return {
     storageKey,
     ...upload,
-    expiresInSeconds: 900,
+    expiresInSeconds: R2_UPLOAD_URL_TTL_SECONDS,
     maxFileSizeBytes,
   };
 }

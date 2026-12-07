@@ -13,6 +13,8 @@ const titles: Record<string, string> = {
   "plans-points": "Plans & points",
   "services-features": "Services & features",
   "users-referrals": "Users & referrals",
+  "platform-settings": "Platform settings",
+  "audit-log": "Audit log",
 };
 
 export async function generateMetadata({

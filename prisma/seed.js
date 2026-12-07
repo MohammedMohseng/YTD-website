@@ -26,6 +26,16 @@ const platforms = [
   { code: "LINUX", name: "Linux" },
 ];
 
+const services = [
+  {
+    name: "YouTube video download",
+    slug: "video-downloader",
+    description: "Download videos only from configured authorized YouTube channels.",
+    category: "VIDEO",
+    pointsCost: 20n,
+  },
+];
+
 try {
   await prisma.$transaction([
     ...settings.map((setting) =>
@@ -40,6 +50,13 @@ try {
         where: { code: platform.code },
         update: {},
         create: platform,
+      }),
+    ),
+    ...services.map((service) =>
+      prisma.service.upsert({
+        where: { slug: service.slug },
+        update: {},
+        create: service,
       }),
     ),
   ]);

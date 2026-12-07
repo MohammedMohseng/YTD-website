@@ -24,10 +24,13 @@ export interface DownloadRequest {
   formatIds: string[];
   formatBytes?: Array<number | null>;
   quality: GlobalQuality;
+  taskId?: string;
+  ownerId?: string | null;
 }
 
 export interface DownloadTask extends DownloadRequest {
   id: string;
+  ownerId?: string | null;
   status: DownloadTaskStatus;
   progressPercent: number;
   totalBytes: number | null;
@@ -70,6 +73,8 @@ export interface AnalyzedFormat {
 
 export interface AnalyzedVideo {
   id: string | null;
+  channelId: string | null;
+  channelTitle: string | null;
   title: string | null;
   thumbnail: string | null;
   duration: number | null;
@@ -85,4 +90,12 @@ export interface PlaylistAnalysis {
   isPlaylist: boolean;
   videoCount: number;
   videos: AnalyzedVideo[];
+}
+
+export interface VideoDownloadOption {
+  id: string;
+  label: string;
+  formatIds: string[];
+  quality: GlobalQuality;
+  estimatedBytes: number | null;
 }

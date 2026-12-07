@@ -71,11 +71,13 @@ export class TaskManager {
   }
 
   create(request: DownloadRequest, outputDirectory: string): DownloadTask {
+    const { taskId, ownerId, ...downloadRequest } = request;
     const task: DownloadTask = {
-      ...request,
+      ...downloadRequest,
       formatIds: [...request.formatIds],
       ...(request.formatBytes ? { formatBytes: [...request.formatBytes] } : {}),
-      id: randomUUID(),
+      id: taskId ?? randomUUID(),
+      ownerId: ownerId ?? null,
       status: "queued",
       progressPercent: 0,
       totalBytes: null,

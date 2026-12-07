@@ -11,6 +11,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:performance": "vitest bench tests/performance.bench.ts --reporter=verbose",
     "test:watch": "vitest",
     "db:generate": "node scripts/prisma.js generate",
     "db:migrate": "node scripts/prisma.js migrate dev",
@@ -40,6 +42,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

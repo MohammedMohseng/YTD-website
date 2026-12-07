@@ -26,7 +26,7 @@ const services = [
     icon: Video,
     category: "landing.videoTools",
     name: "landing.videoCompressor",
-    points: "25 pts",
+    points: "25",
     desc: "landing.videoCompressorDesc",
     tone: "service-purple",
     href: "/tools/video-downloader",
@@ -35,7 +35,7 @@ const services = [
     icon: FileText,
     category: "landing.pdfTools",
     name: "landing.pdfMerge",
-    points: "15 pts",
+    points: "15",
     desc: "landing.pdfMergeDesc",
     tone: "service-blue",
     href: "/tools/pdf-editor",
@@ -44,7 +44,7 @@ const services = [
     icon: Sparkles,
     category: "landing.creativeTools",
     name: "landing.audioSplitter",
-    points: "35 pts",
+    points: "35",
     desc: "landing.audioSplitterDesc",
     tone: "service-peach",
     href: "/tools/video-downloader",
@@ -56,7 +56,8 @@ export function LandingPage({
 }: {
   applications: PublicApplicationCard[];
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const locale = language === "ar" ? "ar" : "en-US";
 
   return (
     <div className="landing-page">
@@ -123,7 +124,7 @@ export function LandingPage({
                 <span>
                   <small>{t("landing.pointsBalance")}</small>
                   <strong>
-                    1,250 <small>pts</small>
+                    {new Intl.NumberFormat(locale).format(1250)} <small>{t("common.pointsAbbreviation")}</small>
                   </strong>
                 </span>
                 <span className="mock-trend">↗ 12%</span>
@@ -223,7 +224,7 @@ export function LandingPage({
                 </div>
                 <div className="service-meta">
                   <span>{t(service.category)}</span>
-                  <span>{service.points}</span>
+                  <span>{new Intl.NumberFormat(locale).format(Number(service.points))} {t("common.pointsAbbreviation")}</span>
                 </div>
                 <h3>{t(service.name)}</h3>
                 <p>{t(service.desc)}</p>
@@ -329,13 +330,13 @@ export function LandingPage({
               <span>
                 <FileText size={17} /> {t("landing.pdfToolsLabel")}
               </span>
-              <strong>from 15 pts</strong>
+              <strong>{t("landing.fromPoints").replace("{count}", new Intl.NumberFormat(locale).format(15))}</strong>
             </div>
             <div className="pricing-example">
               <span>
                 <Video size={17} /> {t("landing.videoToolsLabel")}
               </span>
-              <strong>from 25 pts</strong>
+              <strong>{t("landing.fromPoints").replace("{count}", new Intl.NumberFormat(locale).format(25))}</strong>
             </div>
             <div className="pricing-example">
               <span>
@@ -373,7 +374,7 @@ export function LandingPage({
         </Link>
         <span>© 2026 Digital Hub. {t("landing.footer")}</span>
         <div>
-          <Link href="/login">Log in</Link>
+          <Link href="/login">{t("common.login")}</Link>
           <Link href="/admin">{t("landing.adminConsole")}</Link>
           <Link href="/account/profile">{t("landing.myAccount")}</Link>
         </div>

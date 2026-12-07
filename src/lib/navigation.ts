@@ -7,6 +7,7 @@ import {
   ReceiptText,
   UserRound,
   Settings2,
+  ScrollText,
   Sparkles,
   UserRoundPlus,
   type LucideIcon,
@@ -36,6 +37,13 @@ export const adminNavigation: { label: string; items: NavItem[] }[] = [
       { label: "Users & referrals", href: "/admin/users-referrals", icon: UsersRound },
       { label: "Plans & points", href: "/admin/plans-points", icon: WalletCards },
       { label: "Payments & receipts", href: "/admin/payments-receipts", icon: ReceiptText },
+    ],
+  },
+  {
+    label: "Platform",
+    items: [
+      { label: "Platform settings", href: "/admin/platform-settings", icon: Settings2 },
+      { label: "Audit log", href: "/admin/audit-log", icon: ScrollText },
     ],
   },
 ];

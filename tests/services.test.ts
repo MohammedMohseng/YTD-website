@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseService } from "../src/app/services/database-service";
+import { DownloadQueueManager } from "../src/app/services/download-queue";
 import { FFmpegService } from "../src/app/services/ffmpeg-service";
 import {
   DownloadProgressTracker,
@@ -113,6 +114,43 @@ describe("TaskManager", () => {
   });
 });
 
+describe("DownloadQueueManager", () => {
+  it("only treats matching downloads from the same owner as duplicates", () => {
+    const manager = new TaskManager();
+    const queue = new DownloadQueueManager(
+      {
+        start: vi.fn(() => ({
+          promise: new Promise<void>(() => {}),
+          cancel: vi.fn(() => true),
+        })),
+      },
+      manager,
+    );
+
+    queue.enqueue(
+      [request({ taskId: "owner-a-task", ownerId: "owner-a" })],
+      { mode: "sequential", maxConcurrent: 1 },
+      "/downloads",
+    );
+    queue.enqueue(
+      [request({ taskId: "owner-a-duplicate", ownerId: "owner-a" })],
+      { mode: "sequential", maxConcurrent: 1 },
+      "/downloads",
+    );
+    queue.enqueue(
+      [request({ taskId: "owner-b-task", ownerId: "owner-b" })],
+      { mode: "sequential", maxConcurrent: 1 },
+      "/downloads",
+    );
+
+    expect(manager.list()).toHaveLength(2);
+    expect(manager.list().map((task) => task.ownerId)).toEqual([
+      "owner-a",
+      "owner-b",
+    ]);
+  });
+});
+
 describe("SettingsService", () => {
   it("returns empty settings when missing and atomically saves settings", async () => {
     const directory = await mkdtemp(
@@ -148,6 +186,7 @@ describe("DatabaseService", () => {
     const task = {
       ...request(),
       id: "task-1",
+      ownerId: "user-1",
       status: "queued" as const,
       progressPercent: 0,
       totalBytes: null,
@@ -161,6 +200,7 @@ describe("DatabaseService", () => {
 
     database.saveTask(task, "/downloads");
     expect(database.loadTasks()).toHaveLength(1);
+    expect(database.loadTasks()[0]?.task.ownerId).toBe("user-1");
 
     database.saveTask(
       { ...task, status: "completed", progressPercent: 100 },

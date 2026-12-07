@@ -26,6 +26,7 @@ export interface MetadataExtractFlags {
   skipDownload: true;
   noWarnings: true;
   ignoreErrors: true;
+  playlistEnd: 50;
 }
 
 export type MetadataExtractor = (
@@ -117,6 +118,8 @@ function normalizeVideo(
   if (!isRecord(value)) {
     return {
       id: null,
+      channelId: null,
+      channelTitle: null,
       title: null,
       thumbnail: null,
       duration: null,
@@ -140,6 +143,11 @@ function normalizeVideo(
 
   return {
     id,
+    channelId: stringValue(value.channel_id) ?? stringValue(value.channelId),
+    channelTitle:
+      stringValue(value.channel) ??
+      stringValue(value.uploader) ??
+      stringValue(value.channel_name),
     title: stringValue(value.title),
     thumbnail: getThumbnail(value),
     duration: numberValue(value.duration),
@@ -212,6 +220,18 @@ export function normalizePlaylistMetadata(metadata: unknown): PlaylistAnalysis {
   };
 }
 
+export function filterAuthorizedVideos(
+  analysis: PlaylistAnalysis,
+): PlaylistAnalysis {
+  const videos = analysis.videos.filter(
+    (video) =>
+      !video.unavailable &&
+      video.id !== null &&
+      video.channelId !== null
+  );
+  return { ...analysis, videos, videoCount: videos.length };
+}
+
 export async function analyzeYouTubeUrl(
   input: unknown,
   extractMetadata: MetadataExtractor = ytDlpExec,
@@ -225,6 +245,7 @@ export async function analyzeYouTubeUrl(
       skipDownload: true,
       noWarnings: true,
       ignoreErrors: true,
+      playlistEnd: 50,
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

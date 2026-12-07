@@ -10,8 +10,18 @@ import { AuthPage } from "../src/components/auth-page";
 import { LandingPage } from "../src/components/landing-page";
 import { AppCatalog } from "../src/components/app-catalog";
 import { ApplicationsAdmin } from "../src/components/applications-admin";
-import { LanguageProvider } from "../src/components/language-provider";
+import { AccountSection } from "../src/components/account-pages";
+import {
+  LanguageProvider,
+  LanguageSwitcher,
+  useLanguage,
+} from "../src/components/language-provider";
+import { AccountPaymentsWorkspace } from "../src/components/wallet-payment-workspaces";
+import { getApiErrorMessage } from "../src/lib/api-errors";
+import english from "../public/langs/en.json";
+import arabic from "../public/langs/ar.json";
 import type { ReactNode } from "react";
+import type { AuthUser } from "../src/lib/auth";
 import type {
   AdminApplication,
   PublicApplicationCard,
@@ -25,6 +35,23 @@ const { replace, refresh, fetchMock } = vi.hoisted(() => ({
 
 function renderWithLanguage(ui: ReactNode) {
   return render(<LanguageProvider>{ui}</LanguageProvider>);
+}
+
+function ApiErrorTranslationProbe() {
+  const { t } = useLanguage();
+  return (
+    <p>
+      {getApiErrorMessage(
+        {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "Private receipt storage is not configured.",
+          },
+        },
+        t,
+      )}
+    </p>
+  );
 }
 
 const featuredApplication: PublicApplicationCard = {
@@ -56,6 +83,15 @@ const adminApplication: AdminApplication = {
   releases: [],
 };
 
+const accountUser: AuthUser = {
+  id: "user-1",
+  name: "Test User",
+  email: "user@example.com",
+  role: "USER",
+  creditBalance: "100",
+  referralCode: "TESTCODE",
+};
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, refresh }),
 }));
@@ -71,9 +107,64 @@ afterEach(() => {
   window.localStorage.removeItem("digitalhub-language");
   document.documentElement.lang = "en";
   document.documentElement.dir = "ltr";
+  window.history.replaceState({}, "", "/");
 });
 
-describe("LandingPage", () => {
+describe("Catalog and admin interfaces", () => {
+  it("keeps English and Arabic translation keys in sync", () => {
+    expect(Object.keys(arabic).sort()).toEqual(Object.keys(english).sort());
+  });
+
+  it("localizes API error codes when the language changes", async () => {
+    renderWithLanguage(
+      <>
+        <LanguageSwitcher />
+        <ApiErrorTranslationProbe />
+      </>,
+    );
+    expect(screen.getByText("Private receipt storage is not configured.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
+      target: { value: "ar" },
+    });
+
+    expect(
+      await screen.findByText("لم يتم إعداد التخزين الخاص بإيصالات الدفع."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows localized payment API errors in the account workspace", async () => {
+    const unavailableResponse = () => ({
+      ok: false,
+      json: async () => ({
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: "Private receipt storage is not configured.",
+        },
+      }),
+    });
+    fetchMock
+      .mockResolvedValueOnce(unavailableResponse())
+      .mockResolvedValueOnce(unavailableResponse());
+    renderWithLanguage(
+      <>
+        <LanguageSwitcher />
+        <AccountPaymentsWorkspace />
+      </>,
+    );
+
+    expect(
+      await screen.findByText("Private receipt storage is not configured."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
+      target: { value: "ar" },
+    });
+
+    expect(
+      await screen.findByText("لم يتم إعداد التخزين الخاص بإيصالات الدفع."),
+    ).toBeInTheDocument();
+  });
+
   it("renders primary navigation, services, apps, and pricing", () => {
     renderWithLanguage(<LandingPage applications={[featuredApplication]} />);
     expect(
@@ -97,7 +188,6 @@ describe("LandingPage", () => {
       expect(document.documentElement.dir).toBe("rtl");
     });
   });
-
   it("renders catalog data from the published application list", () => {
     renderWithLanguage(
       <AppCatalog
@@ -176,8 +266,7 @@ describe("LandingPage", () => {
           },
         }),
       })
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+      .mockResolvedValueOnce({ ok: true });
 
     renderWithLanguage(
       <ApplicationsAdmin
@@ -219,8 +308,7 @@ describe("LandingPage", () => {
           },
         }),
       })
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+      .mockResolvedValueOnce({ ok: true });
 
     renderWithLanguage(
       <ApplicationsAdmin
@@ -248,11 +336,23 @@ describe("LandingPage", () => {
 });
 
 describe("AuthPage", () => {
+  it("prefills a referral code from an invite link", async () => {
+    window.history.replaceState({}, "", "/register?ref=INVITE123");
+    renderWithLanguage(<AuthPage mode="register" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: /Referral code/i })).toHaveValue(
+        "INVITE123",
+      );
+    });
+  });
+
   it("sends login details to the authentication endpoint", async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ user: { id: "user-1", role: "USER" } }),
     });
+
     renderWithLanguage(<AuthPage mode="login" />);
     expect(
       screen.getByRole("heading", { name: "Sign in to your hub" }),
@@ -364,6 +464,45 @@ describe("AuthPage", () => {
     expect(screen.getByRole("link", { name: /Sign in/i })).toHaveAttribute(
       "href",
       "/login",
+    );
+  });
+});
+
+describe("Referral dashboard", () => {
+  it("renders the signed-in user's link, referral stats, and qualified friends", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        referralCode: "OWNER42",
+        rewardCredits: "120",
+        totalReferrals: 2,
+        qualifiedReferrals: 1,
+        pendingReferrals: 1,
+        earnedCredits: "120",
+        referrals: [
+          {
+            id: "referral-1",
+            name: "Referral User",
+            joinedAt: "2026-12-01T00:00:00.000Z",
+            status: "REWARDED",
+            rewardCredits: "120",
+          },
+        ],
+      }),
+    });
+
+    renderWithLanguage(
+      <AccountSection section="invites-referrals" user={accountUser} />,
+    );
+
+    expect(
+      await screen.findByText(`${window.location.origin}/register?ref=OWNER42`),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Referral User")).toBeInTheDocument();
+    expect(screen.getByText("+120 pts")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/account/referrals",
+      expect.objectContaining({ cache: "no-store" }),
     );
   });
 });

@@ -69,6 +69,7 @@ export class DownloadQueueManager {
     for (const request of requests) {
       const duplicate = this.taskManager.list().some((task) => {
         if (task.videoId !== request.videoId) return false;
+        if ((task.ownerId ?? null) !== (request.ownerId ?? null)) return false;
         if (
           task.status === "completed" ||
           task.status === "failed" ||

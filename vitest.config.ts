@@ -11,6 +11,7 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
     coverage: {
+      include: ["src/**/*.{ts,tsx}"],
       reporter: ["text", "html"],
     },
   },

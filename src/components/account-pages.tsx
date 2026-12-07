@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownLeft,
@@ -34,7 +34,12 @@ import {
   StatusBadge,
 } from "@/src/components/ui";
 import { useLanguage } from "@/src/components/language-provider";
+import { useTheme } from "@/src/components/theme-provider";
 import { getApiErrorMessage, type ApiErrorPayload } from "@/src/lib/api-errors";
+import {
+  AccountPaymentsWorkspace,
+  WalletWorkspace,
+} from "@/src/components/wallet-payment-workspaces";
 
 export function AccountSection({
   section,
@@ -49,9 +54,9 @@ export function AccountSection({
     case "settings":
       return <SettingsPage user={user} />;
     case "points-wallet":
-      return <WalletPage />;
+      return <WalletWorkspace />;
     case "payments-receipts":
-      return <PaymentsPage />;
+      return <AccountPaymentsWorkspace />;
     case "invites-referrals":
       return <ReferralsPage />;
     default:
@@ -60,12 +65,19 @@ export function AccountSection({
 }
 
 function ProfilePage({ user }: { user: AuthUser }) {
+  const { t, language } = useLanguage();
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString(language === "ar" ? "ar" : "en-US", {
+      month: "short",
+      day: "numeric",
+    });
+
   return (
     <>
       <PageHeading
-        title="My profile"
-        description="Your personal details and Digital Hub activity."
-        action={<Button variant="secondary">Edit profile</Button>}
+        title={t("account.profile.title")}
+        description={t("account.profile.description")}
+        action={<Button variant="secondary">{t("common.editProfile")}</Button>}
       />
       <div className="profile-hero panel">
         <div className="profile-hero-main">
@@ -84,34 +96,34 @@ function ProfilePage({ user }: { user: AuthUser }) {
             <div className="profile-name-row">
               <h2>{user.name}</h2>
               <StatusBadge tone={user.role === "ADMIN" ? "purple" : "success"}>
-                {user.role === "ADMIN" ? "Administrator" : "Member"}
+                {user.role === "ADMIN" ? t("shell.administrator") : t("shell.member")}
               </StatusBadge>
             </div>
             <p>{user.email}</p>
-            <small>Account ID · {user.id}</small>
+            <small>{t("account.profile.accountId")} · {user.id}</small>
           </div>
         </div>
-        <Button variant="secondary">Edit profile</Button>
+        <Button variant="secondary">{t("common.editProfile")}</Button>
       </div>
       <div className="stats-grid stats-grid-three">
         <StatCard
-          label="Available points"
-          value={`${user.creditBalance} pts`}
-          detail="Current wallet balance"
+          label={t("account.profile.availablePoints")}
+          value={`${new Intl.NumberFormat(language === "ar" ? "ar" : "en-US").format(BigInt(user.creditBalance))} ${t("common.pointsAbbreviation")}`}
+          detail={t("account.profile.currentBalance")}
           icon={WalletCards}
           tone="purple"
         />
         <StatCard
-          label="Jobs completed"
+          label={t("account.profile.jobsCompleted")}
           value="84"
-          detail="52 video · 32 PDF tools"
+          detail={t("account.profile.jobBreakdown")}
           icon={Sparkles}
           tone="blue"
         />
         <StatCard
-          label="Linked devices"
-          value="3 devices"
-          detail="Windows 11, Ubuntu, Android"
+          label={t("account.profile.linkedDevices")}
+          value={`3 ${t("account.profile.devices")}`}
+          detail={t("account.profile.deviceNames")}
           icon={Laptop}
           tone="green"
         />
@@ -119,40 +131,40 @@ function ProfilePage({ user }: { user: AuthUser }) {
       <div className="dashboard-grid">
         <Panel>
           <SectionTitle
-            title="Personal details"
+            title={t("account.profile.personalDetails")}
             action={
               <button className="text-link">
-                Edit details <ArrowRight size={14} />
+                {t("common.editDetails")} <ArrowRight size={14} />
               </button>
             }
           />
           <div className="detail-grid">
             <div>
-              <small>Full name</small>
+              <small>{t("common.fullName")}</small>
               <strong>{user.name}</strong>
             </div>
             <div>
-              <small>Email address</small>
+              <small>{t("common.email")}</small>
               <strong>{user.email}</strong>
             </div>
             <div>
-              <small>Referral code</small>
+              <small>{t("common.referralCode")}</small>
               <strong>{user.referralCode}</strong>
             </div>
             <div>
-              <small>Account status</small>
+              <small>{t("account.profile.accountStatus")}</small>
               <strong>
-                <ShieldCheck size={16} className="inline-icon" /> Active
+                <ShieldCheck size={16} className="inline-icon" /> {t("status.active")}
               </strong>
             </div>
           </div>
         </Panel>
         <Panel>
           <SectionTitle
-            title="Recent downloads"
+            title={t("account.profile.recentDownloads")}
             action={
               <Link className="text-link" href="/admin/apps-software">
-                Browse all <ArrowRight size={14} />
+                {t("account.profile.browseAll")} <ArrowRight size={14} />
               </Link>
             }
           />
@@ -162,7 +174,7 @@ function ProfilePage({ user }: { user: AuthUser }) {
               <strong>StudioCut Desktop</strong>
               <small>v3.2.0 · Windows x64</small>
             </span>
-            <small>2 days ago</small>
+            <small>{t("account.profile.twoDaysAgo")}</small>
           </div>
           <div className="download-row">
             <span className="download-icon download-blue">DF</span>
@@ -170,7 +182,7 @@ function ProfilePage({ user }: { user: AuthUser }) {
               <strong>DocFlow Reader</strong>
               <small>v2.1.4 · Android APK</small>
             </span>
-            <small>Nov 28</small>
+            <small>{formatDate("2026-11-28")}</small>
           </div>
           <div className="download-row">
             <span className="download-icon download-green">NP</span>
@@ -178,7 +190,7 @@ function ProfilePage({ user }: { user: AuthUser }) {
               <strong>NetPulse Monitor</strong>
               <small>v1.8.0 · Linux AppImage</small>
             </span>
-            <small>Nov 19</small>
+            <small>{formatDate("2026-11-19")}</small>
           </div>
         </Panel>
       </div>
@@ -189,13 +201,28 @@ function ProfilePage({ user }: { user: AuthUser }) {
 function SettingsPage({ user }: { user: AuthUser }) {
   const router = useRouter();
   const { t } = useLanguage();
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const {
+    preferences: theme,
+    setMode,
+    setAccentColor,
+    resetTheme,
+  } = useTheme();
+  const [themeFeedback, setThemeFeedback] = useState("");
   const [toggles, setToggles] = useState([true, true, false]);
   const [name, setName] = useState(user.name);
   const [profileFeedback, setProfileFeedback] = useState("");
   const [passwordFeedback, setPasswordFeedback] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+
+  function updateTheme(change: () => void) {
+    setThemeFeedback("");
+    try {
+      change();
+    } catch {
+      setThemeFeedback(t("settings.themeSaveError"));
+    }
+  }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -259,52 +286,82 @@ function SettingsPage({ user }: { user: AuthUser }) {
   return (
     <>
       <PageHeading
-        title="Account settings"
-        description="Personalize how Digital Hub looks and keeps you in the loop."
+        title={t("account.settings.title")}
+        description={t("account.settings.description")}
       />
       <Panel className="settings-panel">
         <SectionTitle
-          title="Appearance & theme"
-          detail="Choose a theme for your workspace."
+          title={t("account.settings.appearance")}
+          detail={t("settings.themeDescription")}
         />
         <div className="theme-options">
           <button
-            className={`theme-option ${theme === "light" ? "theme-selected" : ""}`}
-            onClick={() => setTheme("light")}
+            type="button"
+            className={`theme-option ${theme.mode === "light" ? "theme-selected" : ""}`}
+            aria-pressed={theme.mode === "light"}
+            onClick={() => updateTheme(() => setMode("light"))}
           >
             <span className="theme-preview theme-preview-light">
               <Sun size={18} />
             </span>
             <span>
-              <strong>Light mode</strong>
-              <small>Crisp daylight workspace</small>
+              <strong>{t("settings.lightMode")}</strong>
+              <small>{t("settings.lightModeDescription")}</small>
             </span>
-            {theme === "light" && <Check size={17} />}
+            {theme.mode === "light" && <Check size={17} />}
           </button>
           <button
-            className={`theme-option ${theme === "dark" ? "theme-selected" : ""}`}
-            onClick={() => setTheme("dark")}
+            type="button"
+            className={`theme-option ${theme.mode === "dark" ? "theme-selected" : ""}`}
+            aria-pressed={theme.mode === "dark"}
+            onClick={() => updateTheme(() => setMode("dark"))}
           >
             <span className="theme-preview theme-preview-dark">
               <Moon size={18} />
             </span>
             <span>
-              <strong>Dark mode</strong>
-              <small>Low-glare navy slate</small>
+              <strong>{t("settings.darkMode")}</strong>
+              <small>{t("settings.darkModeDescription")}</small>
             </span>
-            {theme === "dark" && <Check size={17} />}
+            {theme.mode === "dark" && <Check size={17} />}
           </button>
         </div>
+        <div className="theme-customize">
+          <label className="theme-color-control">
+            <span>{t("settings.accentColor")}</span>
+            <input
+              type="color"
+              aria-label={t("settings.accentColor")}
+              value={theme.accentColor}
+              onChange={(event) =>
+                updateTheme(() => setAccentColor(event.target.value))
+              }
+            />
+            <code>{theme.accentColor.toUpperCase()}</code>
+          </label>
+          <button
+            type="button"
+            className="theme-reset-button"
+            onClick={() => updateTheme(resetTheme)}
+          >
+            {t("settings.resetTheme")}
+          </button>
+        </div>
+        {themeFeedback && (
+          <p className="theme-feedback" role="alert">
+            {themeFeedback}
+          </p>
+        )}
       </Panel>
       <Panel className="settings-panel">
         <SectionTitle
-          title="Profile information"
-          detail="Manage the details associated with your account."
+          title={t("account.settings.profileInformation")}
+          detail={t("account.settings.manageDetails")}
         />
         <form onSubmit={saveProfile}>
           <div className="form-grid">
             <label className="field-label">
-              Full name
+              {t("common.fullName")}
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -314,13 +371,13 @@ function SettingsPage({ user }: { user: AuthUser }) {
               />
             </label>
             <label className="field-label">
-              Email address
+              {t("common.email")}
               <input value={user.email} type="email" disabled />
             </label>
           </div>
           <div className="form-actions">
             <Button disabled={savingProfile}>
-              {savingProfile ? "Saving..." : "Save changes"}
+              {savingProfile ? t("common.saving") : t("common.saveChanges")}
             </Button>
           </div>
           {profileFeedback && (
@@ -332,13 +389,13 @@ function SettingsPage({ user }: { user: AuthUser }) {
       </Panel>
       <Panel className="settings-panel">
         <SectionTitle
-          title="Change password"
-          detail="Choose a new password for your account."
+          title={t("account.settings.changePassword")}
+          detail={t("account.settings.choosePassword")}
         />
         <form onSubmit={changePassword}>
           <div className="form-grid">
             <label className="field-label">
-              Current password
+              {t("account.settings.currentPassword")}
               <input
                 name="currentPassword"
                 type="password"
@@ -349,7 +406,7 @@ function SettingsPage({ user }: { user: AuthUser }) {
               />
             </label>
             <label className="field-label">
-              New password
+              {t("account.settings.newPassword")}
               <input
                 name="newPassword"
                 type="password"
@@ -362,7 +419,7 @@ function SettingsPage({ user }: { user: AuthUser }) {
           </div>
           <div className="form-actions">
             <Button disabled={savingPassword}>
-              {savingPassword ? "Updating..." : "Update password"}
+              {savingPassword ? t("common.updating") : t("common.updatePassword")}
             </Button>
           </div>
           {passwordFeedback && (
@@ -374,27 +431,27 @@ function SettingsPage({ user }: { user: AuthUser }) {
       </Panel>
       <Panel className="settings-panel">
         <SectionTitle
-          title="Notifications & security"
-          detail="Choose which updates you receive."
+          title={t("account.settings.notificationsSecurity")}
+          detail={t("account.settings.chooseUpdates")}
         />
         {[
           [
-            "Job completion alerts",
-            "Notify when video downloads or PDF exports finish",
+            "account.settings.jobAlerts",
+            "account.settings.jobAlertsDescription",
           ],
           [
-            "Referral bonus emails",
-            "Get notified when a friend joins and earns points",
+            "account.settings.referralEmails",
+            "account.settings.referralEmailsDescription",
           ],
           [
-            "Two-factor authentication",
-            "Require an authenticator code on new device sign-ins",
+            "account.settings.twoFactor",
+            "account.settings.twoFactorDescription",
           ],
-        ].map(([title, detail], i) => (
-          <div className="toggle-row" key={title}>
+        ].map(([titleKey, detailKey], i) => (
+          <div className="toggle-row" key={titleKey}>
             <span>
-              <strong>{title}</strong>
-              <small>{detail}</small>
+              <strong>{t(titleKey)}</strong>
+              <small>{t(detailKey)}</small>
             </span>
             <button
               aria-pressed={toggles[i]}
@@ -662,44 +719,125 @@ function PaymentsPage() {
   );
 }
 
+type ReferralDashboard = {
+  referralCode: string;
+  rewardCredits: string;
+  totalReferrals: number;
+  qualifiedReferrals: number;
+  pendingReferrals: number;
+  earnedCredits: string;
+  referrals: Array<{
+    id: string;
+    name: string;
+    joinedAt: string;
+    status: "PENDING" | "QUALIFIED" | "REWARDED" | "REVIEW_REQUIRED";
+    rewardCredits: string | null;
+  }>;
+};
+
 function ReferralsPage() {
   const [copied, setCopied] = useState(false);
-  const inviteUrl = "digitalhub.io/join/ALEX-40912";
+  const [dashboard, setDashboard] = useState<ReferralDashboard | null>(null);
+  const [origin, setOrigin] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const { t, language } = useLanguage();
+  const locale = language === "ar" ? "ar" : "en-US";
+  const inviteUrl =
+    dashboard && origin
+      ? `${origin}/register?ref=${encodeURIComponent(dashboard.referralCode)}`
+      : "";
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString(locale, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  const formatPoints = (value: string) =>
+    new Intl.NumberFormat(locale).format(BigInt(value));
+
+  useEffect(() => {
+    let active = true;
+    setOrigin(window.location.origin);
+    void fetch("/api/account/referrals", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = (await response.json()) as ReferralDashboard & ApiErrorPayload;
+        if (!response.ok) {
+          throw new Error(
+            getApiErrorMessage(payload, t, "account.referrals.loadError"),
+          );
+        }
+        return payload;
+      })
+      .then((payload) => {
+        if (active) setDashboard(payload);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : t("account.referrals.loadError"),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   async function copyInvite() {
-    await navigator.clipboard.writeText(`https://${inviteUrl}`);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    if (!inviteUrl) return;
+    setError("");
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError(t("account.referrals.copyError"));
+    }
   }
+  const rewardCount = dashboard
+    ? formatPoints(dashboard.rewardCredits)
+    : "—";
   return (
     <>
       <PageHeading
-        title="Invites & referrals"
-        description="Share Digital Hub with a friend. You both earn when they get started."
+        title={t("account.referrals.title")}
+        description={t("account.referrals.description")}
       />
+      {error && <p className="catalog-admin-error" role="alert">{error}</p>}
       <Panel className="referral-hero">
         <div className="referral-copy">
           <span className="referral-kicker">
-            <Sparkles size={15} /> YOUR REFERRAL PROGRAM
+            <Sparkles size={15} /> {t("account.referrals.program")}
           </span>
           <h2>
-            Invite friends,
+            {t("account.referrals.inviteFriends")}
             <br />
-            <span>earn 100 points each.</span>
+            <span>
+              {t("account.referrals.earnPoints").replace("{credits}", rewardCount)}
+            </span>
           </h2>
           <p>
-            When a friend registers and completes their first service job, you
-            both receive 100 bonus points.
+            {t("account.referrals.rewardDescription").replace(
+              "{credits}",
+              rewardCount,
+            )}
           </p>
           <div className="invite-link-box">
-            <span>{inviteUrl}</span>
-            <button onClick={copyInvite}>
+            <span>{inviteUrl || (loading ? "…" : "—")}</span>
+            <button type="button" onClick={copyInvite} disabled={!inviteUrl}>
               {copied ? (
                 <>
-                  <Check size={16} /> Copied
+                  <Check size={16} /> {t("account.referrals.copied")}
                 </>
               ) : (
                 <>
-                  <Copy size={16} /> Copy invite link
+                  <Copy size={16} /> {t("account.referrals.copyLink")}
                 </>
               )}
             </button>
@@ -715,58 +853,77 @@ function ReferralsPage() {
       </Panel>
       <div className="stats-grid stats-grid-three">
         <StatCard
-          label="Invites sent"
-          value="6 friends"
-          detail="Share your link to grow"
+          label={t("account.referrals.invitesSent")}
+          value={dashboard ? formatPoints(String(dashboard.totalReferrals)) : "—"}
+          detail={t("account.referrals.shareLink")}
           icon={UsersRound}
           tone="blue"
         />
         <StatCard
-          label="Verified sign-ups"
-          value="4 friends"
-          detail="2 invites still pending"
+          label={t("account.referrals.verifiedSignups")}
+          value={dashboard ? formatPoints(String(dashboard.qualifiedReferrals)) : "—"}
+          detail={
+            dashboard
+              ? `${formatPoints(String(dashboard.pendingReferrals))} ${t("account.referrals.invitesPending")}`
+              : t("account.referrals.invitesPending")
+          }
           icon={ShieldCheck}
           tone="green"
         />
         <StatCard
-          label="Points earned"
-          value="400 pts"
-          detail="100 points per referral"
+          label={t("account.referrals.pointsEarned")}
+          value={
+            dashboard
+              ? `${formatPoints(dashboard.earnedCredits)} ${t("common.pointsAbbreviation")}`
+              : "—"
+          }
+          detail={t("account.referrals.perReferral").replace("{credits}", rewardCount)}
           icon={Sparkles}
           tone="purple"
         />
       </div>
       <Panel>
         <SectionTitle
-          title="Invited friends"
-          detail="See who joined through your invite link."
+          title={t("account.referrals.invitedFriends")}
+          detail={t("account.referrals.invitedFriendsDescription")}
         />
         <div className="invite-list">
-          {[
-            [
-              "SJ",
-              "Sarah Jenkins",
-              "Joined Dec 03, 2026",
-              "+100 pts",
-              "success",
-            ],
-            ["DK", "Daniel Kim", "Joined Nov 25, 2026", "+100 pts", "success"],
-            ["MP", "Maya Patel", "Joined Nov 14, 2026", "+100 pts", "success"],
-            ["LT", "Lucas Torres", "Pending first job", "Pending", "warning"],
-          ].map(([initials, name, date, points, status]) => (
-            <div className="invite-row" key={name}>
-              <span className={`avatar avatar-${name.length % 3}`}>
-                {initials}
-              </span>
-              <span>
-                <strong>{name}</strong>
-                <small>{date}</small>
-              </span>
-              <StatusBadge tone={status as "success" | "warning"}>
-                {points}
-              </StatusBadge>
-            </div>
-          ))}
+          {dashboard?.referrals.map((referral) => {
+            const initials = referral.name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0] ?? "")
+              .join("")
+              .toUpperCase();
+            const rewardCredits = referral.rewardCredits;
+            const rewarded = rewardCredits !== null;
+            return (
+              <div className="invite-row" key={referral.id}>
+                <span className={`avatar avatar-${referral.name.length % 3}`}>
+                  {initials}
+                </span>
+                <span>
+                  <strong>{referral.name}</strong>
+                  <small>
+                    {t("account.referrals.joined").replace(
+                      "{date}",
+                      formatDate(referral.joinedAt),
+                    )}
+                  </small>
+                </span>
+                <StatusBadge tone={rewarded ? "success" : "warning"}>
+                  {rewarded
+                    ? `+${formatPoints(rewardCredits)} ${t("common.pointsAbbreviation")}`
+                    : referral.status === "REVIEW_REQUIRED"
+                      ? t("account.referrals.underReview")
+                      : t("account.referrals.pendingFirstPurchase")}
+                </StatusBadge>
+              </div>
+            );
+          })}
+          {!loading && dashboard?.referrals.length === 0 && (
+            <p className="catalog-admin-muted">{t("account.referrals.empty")}</p>
+          )}
         </div>
       </Panel>
     </>
@@ -774,15 +931,16 @@ function ReferralsPage() {
 }
 
 function AccountNotFound({ section }: { section: string }) {
+  const { t } = useLanguage();
   return (
     <Panel className="not-found">
       <span className="empty-icon">
         <FileText size={23} />
       </span>
-      <h1>Page not found</h1>
-      <p>“{section}” is not an account page.</p>
+      <h1>{t("account.notFound.title")}</h1>
+      <p>{t("account.notFound.description").replace("{section}", section)}</p>
       <Link className="text-link" href="/account/profile">
-        Back to profile <ArrowRight size={15} />
+        {t("account.notFound.back")} <ArrowRight size={15} />
       </Link>
     </Panel>
   );

@@ -106,4 +106,20 @@ describe("application catalog validation", () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  it("reports uploads as unavailable when R2 credentials are missing", async () => {
+    delete process.env.R2_ACCOUNT_ID;
+    delete process.env.R2_ACCESS_KEY_ID;
+    delete process.env.R2_SECRET_ACCESS_KEY;
+    delete process.env.R2_BUCKET_NAME;
+
+    await expect(
+      createApplicationUpload("00000000-0000-4000-8000-000000000001", {
+        area: "assets",
+        fileName: "icon.png",
+        contentType: "image/png",
+        fileSizeBytes: 1200,
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
 });

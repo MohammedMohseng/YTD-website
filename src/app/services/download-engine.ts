@@ -1,7 +1,7 @@
 import ytDlpExec from "yt-dlp-exec";
 import type { exec as YtDlpExecMethod } from "yt-dlp-exec";
 import { join } from "node:path";
-import type { DownloadRequest } from "../../shared/types";
+import type { DownloadRequest, DownloadTask } from "../../shared/types";
 import { parseYtDlpProgressLine } from "./progress-service";
 
 const ytDlpExecWithSubprocess = ytDlpExec as typeof ytDlpExec & {
@@ -40,25 +40,36 @@ function addOutput(
 
 export class DownloadEngine {
   start(
-    request: DownloadRequest,
+    request: DownloadRequest & Partial<Pick<DownloadTask, "id">>,
     outputDirectory: string,
     onProgress: DownloadProgressHandler,
   ): DownloadExecution {
     const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(request.videoId)}`;
+    const taskId = request.taskId ?? request.id;
+    const taskSuffix =
+      taskId && /^[A-Za-z0-9_-]{1,128}$/.test(taskId) ? ` [${taskId}]` : "";
     const outputTemplate = join(
       outputDirectory,
-      "%(title).200B [%(id)s].%(ext)s",
+      `%(title).200B [%(id)s]${taskSuffix}.%(ext)s`,
     );
+    const options = {
+      format: request.formatIds.join("+"),
+      output: outputTemplate,
+      continue: true,
+      noPlaylist: true,
+      newline: true,
+      noWarnings: true,
+      ...(request.quality === "besteaudio"
+        ? {
+            extractAudio: true,
+            audioFormat: "mp3" as const,
+            audioQuality: 0,
+          }
+        : {}),
+    };
     const child = ytDlpExecWithSubprocess.exec(
       videoUrl,
-      {
-        format: request.formatIds.join("+"),
-        output: outputTemplate,
-        continue: true,
-        noPlaylist: true,
-        newline: true,
-        noWarnings: true,
-      },
+      options,
       { buffer: false },
     );
 

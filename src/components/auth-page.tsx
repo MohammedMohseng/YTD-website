@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
 import { Button } from "@/src/components/ui";
 import { useLanguage } from "@/src/components/language-provider";
@@ -19,8 +19,15 @@ export function AuthPage({
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [referralCode, setReferralCode] = useState("");
   const router = useRouter();
   const { t } = useLanguage();
+
+  useEffect(() => {
+    if (!isRegister) return;
+    const code = new URLSearchParams(window.location.search).get("ref");
+    if (code) setReferralCode(code.slice(0, 24));
+  }, [isRegister]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,7 +131,7 @@ export function AuthPage({
             <div className="auth-input">
               <input
                 name="name"
-                placeholder="Alex Mercer"
+                placeholder={t("auth.namePlaceholder")}
                 autoComplete="name"
                 required
               />
@@ -168,7 +175,9 @@ export function AuthPage({
             <div className="auth-input">
               <input
                 name="referralCode"
-                placeholder="Enter a friend’s code"
+                placeholder={t("auth.referralPlaceholder")}
+                value={referralCode}
+                onChange={(event) => setReferralCode(event.target.value)}
                 maxLength={24}
               />
             </div>

@@ -30,9 +30,12 @@ const navigationKeys: Record<string, string> = {
   "Apps & software": "navigation.appsSoftware",
   "Services & features": "navigation.servicesFeatures",
   "Users & economy": "navigation.usersEconomy",
+  Platform: "navigation.platform",
   "Users & referrals": "navigation.usersReferrals",
   "Plans & points": "navigation.plansPoints",
   "Payments & receipts": "navigation.paymentsReceipts",
+  "Platform settings": "navigation.platformSettings",
+  "Audit log": "navigation.auditLog",
   Account: "navigation.account",
   Profile: "navigation.profile",
   Settings: "navigation.settings",
@@ -56,7 +59,7 @@ export function AppShell({
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const isAdmin = mode === "admin";
   const groups = isAdmin ? adminNavigation : accountNavigation;
   const role = user.role === "ADMIN" ? t("shell.administrator") : t("shell.member");
@@ -65,6 +68,10 @@ export function AppShell({
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+  const currentLabel = groups
+    .flatMap((group) => group.items)
+    .find((item) => item.href === pathname)?.label;
+  const locale = language === "ar" ? "ar" : "en-US";
 
   async function logout() {
     setLogoutError("");
@@ -105,7 +112,10 @@ export function AppShell({
           <span>{isAdmin ? t("shell.adminConsole") : t("shell.memberAccount")}</span>
           <ChevronDown size={15} />
         </div>
-        <nav className="side-nav" aria-label={`${mode} navigation`}>
+        <nav
+          className="side-nav"
+          aria-label={t(isAdmin ? "shell.adminNavigation" : "shell.accountNavigation")}
+        >
           {groups.map((group) => (
             <div className="nav-group" key={group.label}>
               <p className="nav-group-label">{t(navigationKeys[group.label] ?? group.label)}</p>
@@ -124,9 +134,6 @@ export function AppShell({
                   >
                     <Icon size={18} strokeWidth={1.8} />
                     <span>{t(navigationKeys[label] ?? label)}</span>
-                    {href.endsWith("payments-receipts") && isAdmin && (
-                      <span className="nav-count">7</span>
-                    )}
                   </Link>
                 );
               })}
@@ -183,13 +190,7 @@ export function AppShell({
           <div className="breadcrumb">
             <span>{isAdmin ? t("shell.admin") : t("shell.account")}</span>
             <span className="breadcrumb-divider">/</span>
-            <strong>
-              {pathname
-                .split("/")
-                .filter(Boolean)
-                .at(-1)
-                ?.replaceAll("-", " ") || t("shell.overview")}
-            </strong>
+            <strong>{currentLabel ? t(navigationKeys[currentLabel] ?? currentLabel) : t("shell.overview")}</strong>
           </div>
           <div className="topbar-actions">
             <LanguageSwitcher />
@@ -209,11 +210,11 @@ export function AppShell({
             </button>
             {!isAdmin && (
               <div className="wallet-chip">
-                ✦ <strong>{user.creditBalance}</strong>
+                ✦ <strong>{new Intl.NumberFormat(locale).format(BigInt(user.creditBalance))}</strong>
                 <span>{t("shell.points")}</span>
               </div>
             )}
-            <button className="top-avatar" aria-label="Account menu">
+            <button className="top-avatar" aria-label={t("shell.account")}>
               {initials}
             </button>
           </div>

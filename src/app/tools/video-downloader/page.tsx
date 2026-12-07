@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ServiceWorkspace } from "@/src/components/service-workspace";
+import { VideoDownloaderWorkspace } from "@/src/components/video-downloader-workspace";
 
 export const metadata: Metadata = { title: "Video Downloader" };
 
 export default function VideoDownloaderPage() {
-  return <ServiceWorkspace kind="video" />;
+  return <VideoDownloaderWorkspace />;
 }
