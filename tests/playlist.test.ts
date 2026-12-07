@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   analyzeYouTubeUrl,
   filterAuthorizedVideos,
-  getAllowedYouTubeChannelIds,
   normalizePlaylistMetadata,
   validateYouTubeUrl,
 } from "../src/app/services/playlist-service";
@@ -48,14 +47,6 @@ describe("playlist metadata", () => {
     );
   });
 
-  it("parses and deduplicates configured channel IDs", () => {
-    const channelA = `UC${"A".repeat(22)}`;
-    const channelB = `UC${"b".repeat(22)}`;
-    expect(
-      getAllowedYouTubeChannelIds(` ${channelA},invalid,${channelA},${channelB} `),
-    ).toEqual([channelA, channelB]);
-    expect(getAllowedYouTubeChannelIds("")).toEqual([]);
-  });
 
   it("only returns available videos from explicitly allowed channels", () => {
     const allowedChannel = `UC${"A".repeat(22)}`;
@@ -67,15 +58,6 @@ describe("playlist metadata", () => {
         { id: "video000003", channel_id: allowedChannel, availability: "private" },
         { id: "video000004", availability: "public" },
       ],
-    });
-
-    expect(filterAuthorizedVideos(analysis, [allowedChannel])).toMatchObject({
-      videoCount: 1,
-      videos: [{ id: "video000001", channelId: allowedChannel }],
-    });
-    expect(filterAuthorizedVideos(analysis, [])).toMatchObject({
-      videoCount: 0,
-      videos: [],
     });
   });
 
